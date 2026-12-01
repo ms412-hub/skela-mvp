@@ -21,7 +21,7 @@ import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, cameraBasis, fitOrthoSpan,
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
 import { arrivalYaw } from './arrival.ts'
-import { turnCamera, slideCamera } from './cameraAim.ts'
+import { turnCameraBy, angleDelta, slideCamera } from './cameraAim.ts'
 import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from './exportJob.ts'
 import { makeZip, type ZipEntry } from './zip.ts'
 import '../studio/studio.css'
@@ -427,7 +427,8 @@ function updateCamHelpers() {
     // 직교 카메라는 아주 멀리 있으니 방 가까이(6m)에 아이콘만 그린다
     const near = { ...c }
     const dx = c.pos.x - c.target.x, dy = c.pos.y - c.target.y, dh = c.pos.h - c.target.h, L = Math.hypot(dx, dy, dh)
-    if (L > 600) near.pos = { x: c.target.x + (dx / L) * 600, y: c.target.y + (dy / L) * 600, h: c.target.h + (dh / L) * 600 }
+    // 직교 카메라만 방 가까이로 당겨 그린다. 원근 카메라는 실제 자리에 그려야 미리보기와 아이콘이 같은 카메라로 보인다
+    if (c.projection !== 'perspective' && L > 600) near.pos = { x: c.target.x + (dx / L) * 600, y: c.target.y + (dy / L) * 600, h: c.target.h + (dh / L) * 600 }
     const col = on ? accent : new THREE.Color(0x666666)
     if (c.projection === 'perspective') {
       const cam = threeCam(near, 0, aspectRatio(c.aspect))
@@ -744,7 +745,7 @@ let drag: { id: string; ox: number; oy: number; moved: boolean } | null = null
 let look: { x: number; y: number } | null = null
 let camDrag: { id: string; part: 'body' | 'target'; start: VCamera; moved: boolean } | null = null
 // 오른쪽 버튼 끌기: 고른 카메라를 마우스로 돌리거나(Shift: 옮기기). 오른쪽 패널의 숫자 입력은 그대로 쓴다
-let camRight: { id: string; start: VCamera; x0: number; y0: number; slide: boolean; g0: Vec | null; moved: boolean } | null = null
+let camRight: { id: string; start: VCamera; x0: number; y0: number; slide: boolean; pitch: boolean; g0: Vec | null; a0: number | null; moved: boolean } | null = null
 function pointAtHeight(e: PointerEvent, h: number): Vec | null {
   setRay(e)
   const v = new THREE.Vector3()
@@ -785,7 +786,8 @@ viewEl.addEventListener('pointerdown', (e) => {
     const c = camById(sel.id)
     if (c && c.projection === 'perspective' && c.floorId === project.currentFloorId) {
       e.preventDefault(); e.stopPropagation() // 오른쪽 끌기는 화면 이동 대신 카메라를 돌린다
-      camRight = { id: c.id, start: c, x0: e.clientX, y0: e.clientY, slide: e.shiftKey, g0: e.shiftKey ? pointAtHeight(e, c.pos.h) : null, moved: false }
+      const g0 = pointAtHeight(e, c.pos.h)
+      camRight = { id: c.id, start: c, x0: e.clientX, y0: e.clientY, slide: e.shiftKey, pitch: e.altKey && !e.shiftKey, g0, a0: g0 ? Math.atan2(g0.y - c.pos.y, g0.x - c.pos.x) : null, moved: false }
       activeOrbit().enabled = false
       renderer.domElement.setPointerCapture(e.pointerId)
       return
@@ -845,7 +847,12 @@ viewEl.addEventListener('pointermove', (e) => {
     if (r.slide) {
       const g = pointAtHeight(e, r.start.pos.h)
       if (g && r.g0) camDraft = slideCamera(r.start, g.x - r.g0.x, g.y - r.g0.y)
-    } else camDraft = turnCamera(r.start, dx, dy)
+    } else if (r.pitch) camDraft = turnCameraBy(r.start, 0, -dy * 0.004) // Alt: 위아래만
+    else {
+      // 커서가 카메라 둘레를 돈 각도만큼 시선이 따라간다 — 화면에서 보이는 방향 그대로 (위에서 보든 비스듬히 보든)
+      const g = pointAtHeight(e, r.start.pos.h)
+      if (g && r.a0 !== null && Math.hypot(g.x - r.start.pos.x, g.y - r.start.pos.y) > 15) camDraft = turnCameraBy(r.start, angleDelta(r.a0, Math.atan2(g.y - r.start.pos.y, g.x - r.start.pos.x)), 0)
+    }
     updateCamHelpers()
     return
   }
@@ -956,7 +963,7 @@ function renderHint() {
   if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const hints: Record<Tool, string> = {
-    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 오른쪽 버튼으로 끌면 카메라가 돌고, Shift+오른쪽 끌기는 카메라를 옮겨요. 몸통·공은 왼쪽 버튼으로 끌어요.' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
+    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 오른쪽 버튼으로 끌면 마우스가 있는 쪽을 카메라가 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
     wall: wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
