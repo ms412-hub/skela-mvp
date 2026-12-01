@@ -21,6 +21,7 @@ import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, cameraBasis, fitOrthoSpan,
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
 import { arrivalYaw } from './arrival.ts'
+import { turnCamera, slideCamera } from './cameraAim.ts'
 import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from './exportJob.ts'
 import { makeZip, type ZipEntry } from './zip.ts'
 import '../studio/studio.css'
@@ -83,7 +84,7 @@ function findSel(s: NonNullable<Sel>) {
   if (s.kind === 'opening') return plan.openings.find((o) => o.id === s.id)
   return camById(s.id)
 }
-function select(s: Sel) { sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels() }
+function select(s: Sel) { sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels(); renderHint() }
 // 층 바꾸기는 되돌리기 기록에 넣지 않는다 (보기 전환)
 function switchFloor(id: string) {
   project = PR.selectFloor(project, id)
@@ -742,6 +743,8 @@ let down: { x: number; y: number } | null = null
 let drag: { id: string; ox: number; oy: number; moved: boolean } | null = null
 let look: { x: number; y: number } | null = null
 let camDrag: { id: string; part: 'body' | 'target'; start: VCamera; moved: boolean } | null = null
+// 오른쪽 버튼 끌기: 고른 카메라를 마우스로 돌리거나(Shift: 옮기기). 오른쪽 패널의 숫자 입력은 그대로 쓴다
+let camRight: { id: string; start: VCamera; x0: number; y0: number; slide: boolean; g0: Vec | null; moved: boolean } | null = null
 function pointAtHeight(e: PointerEvent, h: number): Vec | null {
   setRay(e)
   const v = new THREE.Vector3()
@@ -778,6 +781,16 @@ viewEl.addEventListener('pointerdown', (e) => {
     return
   }
   if (view === 'walk' || (view === 'cam' && PILOT_ENABLED)) { look = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return }
+  if (e.button === 2 && editable() && (view === '3d' || view === 'plan') && sel?.kind === 'camera') {
+    const c = camById(sel.id)
+    if (c && c.projection === 'perspective' && c.floorId === project.currentFloorId) {
+      e.preventDefault(); e.stopPropagation() // 오른쪽 끌기는 화면 이동 대신 카메라를 돌린다
+      camRight = { id: c.id, start: c, x0: e.clientX, y0: e.clientY, slide: e.shiftKey, g0: e.shiftKey ? pointAtHeight(e, c.pos.h) : null, moved: false }
+      activeOrbit().enabled = false
+      renderer.domElement.setPointerCapture(e.pointerId)
+      return
+    }
+  }
   if (!editable() || tool !== 'select' || e.button !== 0 || gizmo.axis !== null || gizmo.dragging) return
   setRay(e)
   const ch = ray.intersectObjects(helpers.children, true).find((h) => h.object.userData.camPick)
@@ -824,6 +837,18 @@ viewEl.addEventListener('pointermove', (e) => {
     }
     return
   }
+  if (camRight) {
+    const r = camRight
+    const dx = e.clientX - r.x0, dy = e.clientY - r.y0
+    if (!r.moved && Math.hypot(dx, dy) < 3) return
+    r.moved = true
+    if (r.slide) {
+      const g = pointAtHeight(e, r.start.pos.h)
+      if (g && r.g0) camDraft = slideCamera(r.start, g.x - r.g0.x, g.y - r.g0.y)
+    } else camDraft = turnCamera(r.start, dx, dy)
+    updateCamHelpers()
+    return
+  }
   if (camDrag) {
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) camDrag.moved = true
     if (!camDrag.moved) return
@@ -848,10 +873,18 @@ viewEl.addEventListener('pointermove', (e) => {
   if (tool === 'wall' && editable()) { const g = groundPoint(e); showWallPreview(g && wallSnap(g), e) }
 })
 
+viewEl.addEventListener('contextmenu', (e) => { if (sel?.kind === 'camera' && (view === '3d' || view === 'plan')) e.preventDefault() })
 viewEl.addEventListener('pointerup', (e) => {
   const wasClick = !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6
   down = null; look = null
   if (view === 'cam') { commitPilot(); return }
+  if (camRight) {
+    const r = camRight, draft = camDraft
+    camRight = null; camDraft = null
+    activeOrbit().enabled = view !== 'walk'
+    if (r.moved && draft) { commitProject(PR.upsertCamera(project, draft)); toast(r.slide ? '카메라를 옮겼어요.' : '카메라를 돌렸어요.') } else updateCamHelpers()
+    return
+  }
   if (camDrag) {
     const d = camDrag
     camDrag = null
@@ -923,7 +956,7 @@ function renderHint() {
   if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const hints: Record<Tool, string> = {
-    select: view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
+    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 오른쪽 버튼으로 끌면 카메라가 돌고, Shift+오른쪽 끌기는 카메라를 옮겨요. 몸통·공은 왼쪽 버튼으로 끌어요.' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
     wall: wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
@@ -2078,7 +2111,7 @@ function frame() {
     }
     renderer.render(scene, camera)
     // 미리보기 창: 고른 카메라 시점 (초당 최대 10번)
-    const pc = CAMERA_ENABLED && previewOn && sel?.kind === 'camera' && !stack ? camById(sel.id) : undefined
+    const pc = CAMERA_ENABLED && previewOn && sel?.kind === 'camera' && !stack ? (camDraft && camDraft.id === sel.id ? camDraft : camById(sel.id)) : undefined
     previewEl.hidden = !pc || pc.floorId !== project.currentFloorId
     if (pc && !previewEl.hidden) {
       const ar = aspectRatio(pc.aspect)
