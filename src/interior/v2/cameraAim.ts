@@ -33,3 +33,18 @@ export function angleDelta(a0: number, a1: number): number {
 export function slideCamera(c: VCamera, ddx: number, ddy: number): VCamera {
   return { ...c, pos: { ...c.pos, x: c.pos.x + ddx, y: c.pos.y + ddy }, target: { ...c.target, x: c.target.x + ddx, y: c.target.y + ddy } }
 }
+
+// 시선 길이와 위아래 각도는 그대로 두고, 평면 방향만 yawAbs(평면 각도, atan2(y, x))로 맞춘다
+export function aimYaw(c: VCamera, yawAbs: number): VCamera {
+  const dh = c.target.h - c.pos.h
+  const lh = Math.hypot(c.target.x - c.pos.x, c.target.y - c.pos.y)
+  return { ...c, target: { x: c.pos.x + Math.cos(yawAbs) * lh, y: c.pos.y + Math.sin(yawAbs) * lh, h: c.pos.h + dh } }
+}
+// 원근 카메라의 방향 손잡이(동그란 점)가 놓이는 자리: 카메라 앞 distance(cm) 지점 (시선이 더 짧으면 보는 점)
+export function aimHandle(c: VCamera, distance = 160): { x: number; y: number; h: number } {
+  const dx = c.target.x - c.pos.x, dy = c.target.y - c.pos.y, dh = c.target.h - c.pos.h
+  const L = Math.hypot(dx, dy, dh)
+  if (L < 1e-6) return { ...c.pos }
+  const k = Math.min(1, distance / L)
+  return { x: c.pos.x + dx * k, y: c.pos.y + dy * k, h: c.pos.h + dh * k }
+}

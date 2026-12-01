@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { turnCamera, turnCameraBy, angleDelta, slideCamera } from '../src/interior/v2/cameraAim.ts'
+import { turnCamera, turnCameraBy, angleDelta, slideCamera, aimYaw, aimHandle } from '../src/interior/v2/cameraAim.ts'
 import type { VCamera } from '../src/interior/v2/camera.ts'
 
 const cam = (): VCamera => ({ pos: { x: 100, y: 100, h: 160 }, target: { x: 100, y: 0, h: 160 } } as VCamera) // 위(-y)를 본다
@@ -43,4 +43,16 @@ test('마우스를 카메라 둘레로 돌린 각도만큼 시선이 따라간�
 test('각도 차이는 ±180° 안으로 접힌다', () => {
   near(angleDelta(3.0, -3.0), 2 * Math.PI - 6.0)
   near(angleDelta(-3.0, 3.0), -(2 * Math.PI - 6.0))
+})
+
+test('방향 손잡이: 카메라 앞 160cm, 시선이 더 짧으면 보는 점', () => {
+  const far = { pos: { x: 100, y: 100, h: 160 }, target: { x: 100, y: -900, h: 160 } } as VCamera
+  const h = aimHandle(far)
+  near(h.x, 100); near(h.y, -60); near(h.h, 160)
+  const s = aimHandle({ pos: { x: 0, y: 0, h: 100 }, target: { x: 50, y: 0, h: 100 } } as VCamera)
+  near(s.x, 50)
+})
+test('aimYaw: 방향만 바꾸고 시선 길이·높이는 유지', () => {
+  const c = aimYaw({ pos: { x: 0, y: 0, h: 100 }, target: { x: 0, y: -300, h: 160 } } as VCamera, 0) // +x를 본다
+  near(c.target.x, 300); near(c.target.y, 0); near(c.target.h, 160)
 })

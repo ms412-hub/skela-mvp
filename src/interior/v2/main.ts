@@ -21,7 +21,7 @@ import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, cameraBasis, fitOrthoSpan,
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
 import { arrivalYaw } from './arrival.ts'
-import { turnCameraBy, angleDelta, slideCamera } from './cameraAim.ts'
+import { turnCameraBy, angleDelta, slideCamera, aimYaw, aimHandle } from './cameraAim.ts'
 import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from './exportJob.ts'
 import { makeZip, type ZipEntry } from './zip.ts'
 import '../studio/studio.css'
@@ -443,18 +443,23 @@ function updateCamHelpers() {
       helpers.add(new THREE.ArrowHelper(dir, from, Math.min(from.distanceTo(to), 220), col.getHex(), 40, 26))
     }
     // 카메라 몸통: 눌러서 고르고, 끌어서 자리를 옮긴다
-    const body = new THREE.Mesh(new THREE.BoxGeometry(34, 24, 24), new THREE.MeshBasicMaterial({ color: on ? accent : 0x555555 }))
+    const body = new THREE.Mesh(new THREE.BoxGeometry(44, 32, 32), new THREE.MeshBasicMaterial({ color: on ? accent : 0x555555 }))
     body.position.set(...toThree(near.pos))
     body.lookAt(...toThree(c.target))
     body.userData.camPick = { id: c.id, part: 'body' }
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 12, 16), new THREE.MeshBasicMaterial({ color: on ? accent : 0x333333 }))
-    lens.rotation.x = Math.PI / 2; lens.position.z = 16
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 16, 16), new THREE.MeshBasicMaterial({ color: on ? accent : 0x333333 }))
+    lens.rotation.x = Math.PI / 2; lens.position.z = 22
     lens.userData.camPick = { id: c.id, part: 'body' }
     body.add(lens)
     helpers.add(body)
     // 보는 점: 끌어서 카메라가 바라보는 곳을 바꾼다
     const ball = new THREE.Mesh(new THREE.SphereGeometry(on ? 12 : 9, 16, 10), new THREE.MeshBasicMaterial({ color: on ? accent : 0x777777 }))
-    ball.position.set(...toThree(c.target))
+    const hp = c.projection === 'perspective' ? aimHandle(c) : c.target // 원근 카메라는 방향 손잡이를 카메라 바로 앞에 둔다(멀리 있는 보는 점을 찾지 않아도 됨)
+    ball.position.set(...toThree(hp))
+    if (c.projection === 'perspective') {
+      const axis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...toThree(c.pos)), new THREE.Vector3(...toThree(hp))]), new THREE.LineBasicMaterial({ color: on ? accent : 0x777777 }))
+      helpers.add(axis)
+    }
     ball.userData.camPick = { id: c.id, part: 'target' }
     helpers.add(ball)
   }
@@ -861,6 +866,13 @@ viewEl.addEventListener('pointermove', (e) => {
     if (!camDrag.moved) return
     const c = camDrag.start
     const L = Math.hypot(c.pos.x - c.target.x, c.pos.y - c.target.y, c.pos.h - c.target.h)
+    if (camDrag.part === 'target' && c.projection === 'perspective') {
+      // 방향 손잡이를 끌면 카메라가 그쪽을 바라본다(자리·시선 길이·위아래는 그대로)
+      const hp = aimHandle(c)
+      const g = pointAtHeight(e, hp.h)
+      if (g && Math.hypot(g.x - c.pos.x, g.y - c.pos.y) > 10) { camDraft = aimYaw(c, Math.atan2(g.y - c.pos.y, g.x - c.pos.x)); updateCamHelpers() }
+      return
+    }
     const h = camDrag.part === 'target' ? c.target.h : c.projection === 'orthographic' && L > 600 ? c.target.h + ((c.pos.h - c.target.h) / L) * 600 : c.pos.h
     const g = pointAtHeight(e, h)
     if (!g) return
@@ -963,7 +975,7 @@ function renderHint() {
   if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const hints: Record<Tool, string> = {
-    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 오른쪽 버튼으로 끌면 마우스가 있는 쪽을 카메라가 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
+    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
     wall: wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
@@ -1261,7 +1273,7 @@ function renderInspector() {
         ${num('c-h', '카메라 높이', c.pos.h, 'step="10"')}${num('c-th', '보는 점 높이', c.target.h, 'step="10"')}
         ${num('c-tx', '보는 점 X', c.target.x, 'step="10"')}${num('c-ty', '보는 점 Y', c.target.y, 'step="10"')}
       </div>
-      <p class="rs-note">3D·평면 화면에서 <b>카메라 몸통</b>을 끌면 자리가, <b>작은 공</b>을 끌면 보는 곳이 바뀌어요.</p>
+      <p class="rs-note">3D·평면 화면에서 <b>카메라 몸통</b>을 끌면 자리가, <b>동그란 점</b>(카메라 앞)을 끌면 보는 곳이 바뀌어요.</p>
       <div class="rs-row">
         <button class="rs-btn primary" data-act="camlook">카메라로 보기</button><button class="rs-btn" data-act="campreview">${previewOn ? '미리보기 끄기' : '미리보기 켜기'}</button>
         <button class="rs-btn" data-act="camgrab" ${view === 'cam' ? 'disabled title="3D·평면·걷기 보기에서 쓸 수 있어요"' : ''}>현재 시점으로 덮어쓰기</button>
