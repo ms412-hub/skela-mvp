@@ -152,12 +152,13 @@ root.innerHTML = `
     <div class="rs-cross" id="rs-cross" hidden></div>
     <div class="rs-target" id="rs-target" hidden></div>
     <button class="rs-fs" id="rs-fs" hidden>전체화면 (G)</button>
+    <div class="rs-fps" id="rs-fps" hidden></div>
     <div class="rs-hint" id="rs-hint"></div>
   </main>
   <aside class="rs-right" id="rs-right"></aside>
 </div>`
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const viewEl = $('rs-view'), hintEl = $('rs-hint'), measureEl = $('rs-measure'), padEl = $('rs-pad'), crossEl = $('rs-cross'), targetEl = $('rs-target'), fsEl = $('rs-fs')
+const viewEl = $('rs-view'), hintEl = $('rs-hint'), measureEl = $('rs-measure'), padEl = $('rs-pad'), crossEl = $('rs-cross'), targetEl = $('rs-target'), fsEl = $('rs-fs'), fpsEl = $('rs-fps')
 const previewEl = $('rs-preview'), frameEl = $('rs-frame'), fadeEl = $('rs-fade')
 
 let toastTimer = 0
@@ -323,6 +324,7 @@ function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number,
 }
 
 function rebuild() {
+  renderer.shadowMap.needsUpdate = true
   if (gizmo.object) gizmo.detach()
   disposeGroup(world)
   furnGroups.clear()
@@ -339,6 +341,7 @@ function rebuild() {
   }
   const b = P.planBounds(plan)
   grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
+  if (view === 'walk') setWallBlend(false)
   applyHighlight()
   attachGizmo()
   updateCamHelpers()
@@ -501,6 +504,11 @@ function setView(v: View) {
   camera = v === 'plan' ? ortho : persp
   grid.visible = v !== 'walk' && v !== 'cam'
   sun.castShadow = v !== 'plan'
+  // 걷기: 장면이 거의 안 움직이니 그림자를 매 프레임 다시 그리지 않는다(그림자 패스가 한 프레임 비용의 절반 가까이). 해상도도 조금 낮춰 가볍게
+  renderer.shadowMap.autoUpdate = v !== 'walk'
+  renderer.shadowMap.needsUpdate = true
+  renderer.setPixelRatio(Math.min(devicePixelRatio, v === 'walk' ? 1.5 : 2))
+  resize()
   padEl.hidden = v !== 'walk' && !(v === 'cam' && PILOT_ENABLED)
   crossEl.hidden = v !== 'walk' || coarse
   fsEl.hidden = v !== 'walk' || coarse
@@ -518,9 +526,18 @@ function setView(v: View) {
     applyLook()
     for (const f of wallFades) { (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1; f.mesh.visible = true }
   } else if (v !== 'cam') fit()
+  // 걷기에서는 벽이 늘 불투명이라 투명 처리(정렬·혼합)를 꺼서 가볍게 한다. 다른 보기(벽이 흐려짐)에서는 다시 켠다
+  setWallBlend(v !== 'walk')
   attachGizmo()
   updateCamHelpers()
   renderPanels()
+}
+function setWallBlend(on: boolean) {
+  for (const f of wallFades) {
+    const m = f.mesh.material as THREE.MeshStandardMaterial
+    if (m.transparent === on) continue
+    m.transparent = on; m.depthWrite = true; m.needsUpdate = true
+  }
 }
 function applyLook() { persp.rotation.set(pitch, yaw, 0, 'YXZ') }
 function blocked(x: number, z: number): boolean {
@@ -792,8 +809,10 @@ viewEl.addEventListener('pointermove', (e) => {
   }
   if (view === 'walk') {
     if (mouseLocked()) {
-      yaw -= e.movementX * 0.0022
-      pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.0022))
+      // 브라우저가 가끔 보내는 비정상적으로 큰 한 번의 움직임(튐)은 무시한다
+      const mx = Math.abs(e.movementX) > 250 ? 0 : e.movementX, my = Math.abs(e.movementY) > 250 ? 0 : e.movementY
+      yaw -= mx * 0.0022
+      pitch = Math.max(-1.2, Math.min(1.2, pitch - my * 0.0022))
       applyLook()
       return
     }
@@ -899,7 +918,7 @@ function setTool(t: Tool) {
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
 }
 function renderHint() {
-  if (view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · Shift 빨리'); return }
+  if (view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · P 프레임 표시 · Shift 빨리'); return }
   if (view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
   if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
@@ -1109,17 +1128,21 @@ function stairStep(dt: number) {
 }
 
 // 걷기 모드: 문에서 1.3m 안이면 열고, 멀어지면 닫는다. 내가 있는 반대쪽으로 열린다. 다른 보기에서는 닫혀 있다
-function updateDoors(dt: number) {
+function updateDoors(dt: number): boolean {
   const p = persp.position
+  let moved = false
   for (const d of doorLeaves) {
     const near = view === 'walk' && Math.hypot(p.x - d.cx, p.z - d.cz) < DOOR_OPEN_DIST
     if (near && d.open < 0.02) d.swing = (p.x - d.cx) * d.nx + (p.z - d.cz) * d.nz >= 0 ? 1 : -1 // 열리기 시작할 때 방향을 정한다
     const target = near ? 1 : 0
     const step = view === 'walk' ? dt * 2.2 : 1 // 걷기가 아니면 바로 닫는다
+    const before = d.open
     d.open += Math.max(-step, Math.min(step, target - d.open))
+    if (d.open !== before) moved = true
     const eased = d.open * d.open * (3 - 2 * d.open) // 부드럽게 시작하고 멈춘다
     d.pivot.rotation.y = d.base + d.swing * eased * DOOR_OPEN_ANGLE
   }
+  return moved
 }
 
 /* ───── 패널 ───── */
@@ -1510,6 +1533,7 @@ window.addEventListener('keydown', (e) => {
     if (k === ' ' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
     if (k === 'f' && !e.repeat) { e.preventDefault(); interact(); return }
     if (k === 'g' && !e.repeat) { e.preventDefault(); toggleFullscreen(); return }
+    if (k === 'p' && !e.repeat) { fpsOn = !fpsOn; fpsEl.hidden = !fpsOn; return } // 화면 부드러움 확인용 FPS 표시
     if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault() }
     if (k === 'escape') { if (mouseLocked() || document.fullscreenElement) return; setView('3d') } // 마우스 잠금·전체화면 해제는 브라우저가 처리
     return
@@ -1976,6 +2000,7 @@ function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
 
 /* ───── 그리기 반복: 편집 화면 + (카메라 고르면) 미리보기 창 / (카메라로 보기) 틀 ───── */
 const clock = new THREE.Clock()
+let fpsOn = false, fpsN = 0, fpsT = 0, fpsWorst = 0
 const tmp = new THREE.Vector3()
 function setCutawayFor(c: VCamera | null) {
   const hide = c && c.cutaway === 'auto' ? cutawayWalls(plan, { x: c.pos.x, y: c.pos.y }) : null
@@ -1986,7 +2011,12 @@ function setCutawayFor(c: VCamera | null) {
 }
 function frame() {
   // 화면이 느린 기기(초당 10장)에서도 제 속도로 걷도록 한 번에 0.1초까지 반영 (한 걸음 22cm < 벽 충돌 두께 54cm라 벽을 뚫지 않는다)
-  const dt = Math.min(clock.getDelta(), 0.1)
+  const rawDt = clock.getDelta()
+  const dt = Math.min(rawDt, 0.1)
+  if (fpsOn) {
+    fpsN++; fpsT += rawDt; fpsWorst = Math.max(fpsWorst, rawDt)
+    if (fpsT >= 1) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} FPS · 가장 느린 장면 ${Math.round(fpsWorst * 1000)}ms (P 끄기)`; fpsN = 0; fpsT = 0; fpsWorst = 0 }
+  }
   const W = viewEl.clientWidth, H = viewEl.clientHeight
   renderer.setScissorTest(false)
   renderer.setViewport(0, 0, W, H)
@@ -2005,7 +2035,7 @@ function frame() {
     }
   } else {
     if (view === 'walk') { walkStep(dt); stairStep(dt); updateAim() } else fadeEl.style.opacity = '0'
-    updateDoors(dt)
+    if (updateDoors(dt) && view === 'walk') renderer.shadowMap.needsUpdate = true // 걷기에서는 그림자를 문이 움직일 때만 다시 계산
     if (view === '3d') {
       orbit3d.update()
       camera.getWorldPosition(tmp)
@@ -2068,5 +2098,5 @@ function camScreen(id: string) {
   })
   return out
 }
-;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
+;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, setShadowType: (t: number) => { renderer.shadowMap.type = t as THREE.ShadowMapType; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }); renderer.shadowMap.needsUpdate = true }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
   doors: () => doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
