@@ -402,6 +402,7 @@ function threeCam(c: VCamera, elev: number, ar: number, scale = 1): THREE.Perspe
   cam.position.set(px, py, pz)
   cam.lookAt(tx, ty, tz)
   cam.updateProjectionMatrix()
+  cam.updateMatrixWorld(true) // 시야 틀(CameraHelper)이 카메라 방향을 따라가려면 회전이 반영된 행렬이 필요하다 (lookAt만으로는 위치만 반영됨)
   return cam
 }
 // 화면 안에 카메라 비율 틀이 놓이는 자리 (CSS px)
