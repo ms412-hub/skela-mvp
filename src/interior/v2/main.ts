@@ -20,6 +20,7 @@ import { buildBoxesV2, cutawayWalls, furnitureBoxesV2, isVisible, type Furniture
 import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, cameraBasis, fitOrthoSpan, makeCamera, toThree, type Aspect, type OutFormat, type Preset, type SizeName, type VCamera } from './camera.ts'
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
+import { arrivalYaw } from './arrival.ts'
 import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from './exportJob.ts'
 import { makeZip, type ZipEntry } from './zip.ts'
 import '../studio/studio.css'
@@ -116,7 +117,7 @@ root.innerHTML = `
   </header>
   <aside class="rs-left">
     <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
-    ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
+    ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><label class="rs-check"><input type="checkbox" id="rs-previewon" checked> 미리보기 창 표시 (카메라를 고르면 뜸)</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
     <section class="rs-sec"><h2>가구 넣기</h2><div class="rs-cat" id="rs-cat"></div></section>
     <section class="rs-sec"><h2>방 구성</h2><ul class="rs-tree" id="rs-tree"></ul></section>
   </aside>
@@ -146,7 +147,7 @@ root.innerHTML = `
     <div class="rs-flash" id="rs-flash" hidden></div>
     <div class="rs-fade" id="rs-fade"></div>
     <div class="rs-shotchip" id="rs-shotchip" hidden><img alt="방금 찍은 사진" id="rs-shotimg" /><span id="rs-shotname"></span><button class="rs-btn primary" id="rs-shotsave">다시 저장</button></div>
-    <div class="rs-preview" id="rs-preview" hidden><span id="rs-preview-name"></span></div>
+    <div class="rs-preview" id="rs-preview" hidden><span id="rs-preview-name"></span><button class="rs-preview-x" id="rs-preview-x" title="미리보기 창 끄기 (카메라는 그대로)">✕ 끄기</button></div>
     <div class="rs-frame" id="rs-frame" hidden><span id="rs-frame-name"></span></div>
     <div class="rs-measure" id="rs-measure" hidden></div>
     <div class="rs-cross" id="rs-cross" hidden></div>
@@ -411,6 +412,7 @@ function frameRect(c: VCamera, W: number, H: number) {
 
 // 카메라를 끄는 중이면 아직 저장하지 않은 임시 카메라(camDraft)로 그린다
 let camDraft: VCamera | null = null
+let previewOn = true // 카메라를 골랐을 때 미리보기 창을 띄울지 (끄기는 카메라 삭제가 아니다)
 let camIcons = true // 화면에 카메라 모양(몸통·시야·보는 점)을 그릴지
 function updateCamHelpers() {
   disposeGroup(helpers)
@@ -982,6 +984,8 @@ function leaveImmersive() {
 }
 fsEl.addEventListener('click', toggleFullscreen)
 $('rs-cammgr')?.addEventListener('click', openCamManager)
+$('rs-previewon')?.addEventListener('change', (e) => setPreview((e.target as HTMLInputElement).checked, false))
+$('rs-preview-x').addEventListener('click', () => setPreview(false))
 $('rs-camicons')?.addEventListener('change', (e) => setCamIcons((e.target as HTMLInputElement).checked))
 document.addEventListener('pointerlockchange', () => { if (view === 'walk') renderHint() })
 document.addEventListener('fullscreenchange', () => { fsEl.textContent = document.fullscreenElement ? '전체화면 끝내기 (G)' : '전체화면 (G)' })
@@ -1108,11 +1112,11 @@ function placeAtStairs(type = 'stairs') {
   if (f) {
     const a = THREE.MathUtils.degToRad(f.rot), c = Math.cos(a), sn = Math.sin(a), lz = 133 + 70
     const x = f.x - sn * lz, z = f.y + c * lz
-    if (!blocked(x, z)) { persp.position.set(x, EYE, z); yaw = Math.atan2(sn, -c); pitch = -0.08; applyLook(); return }
+    if (!blocked(x, z)) { persp.position.set(x, EYE, z); yaw = arrivalYaw(wallSolids, x, z, Math.atan2(sn, -c)); pitch = -0.08; applyLook(); return }
   }
   const start = walkStart(plan)
   persp.position.set(start.x, EYE, start.y)
-  yaw = Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y)); pitch = -0.08; applyLook()
+  yaw = arrivalYaw(wallSolids, start.x, start.y, Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))); pitch = -0.08; applyLook()
 }
 function stairStep(dt: number) {
   const p = persp.position
@@ -1206,7 +1210,7 @@ function renderInspector() {
       </div>
       <p class="rs-note">3D·평면 화면에서 <b>카메라 몸통</b>을 끌면 자리가, <b>작은 공</b>을 끌면 보는 곳이 바뀌어요.</p>
       <div class="rs-row">
-        <button class="rs-btn primary" data-act="camlook">카메라로 보기</button>
+        <button class="rs-btn primary" data-act="camlook">카메라로 보기</button><button class="rs-btn" data-act="campreview">${previewOn ? '미리보기 끄기' : '미리보기 켜기'}</button>
         <button class="rs-btn" data-act="camgrab" ${view === 'cam' ? 'disabled title="3D·평면·걷기 보기에서 쓸 수 있어요"' : ''}>현재 시점으로 덮어쓰기</button>
         <button class="rs-btn" data-act="camfit">방에 다시 맞추기</button>
       </div>
@@ -1376,6 +1380,7 @@ function act(a: string) {
     if (!c) return
     if (a === 'del') { sel = null; commitProject(PR.removeCamera(project, c.id)); return }
     if (a === 'camlook') { lookThrough(c.id); return }
+    if (a === 'campreview') { setPreview(!previewOn); return }
     if (a === 'camgrab') { const nc = { ...c, pos: { ...c.pos }, target: { ...c.target }, floorId: project.currentFloorId }; grabCurrentView(nc); commitProject(PR.upsertCamera(project, nc)); toast('지금 화면 시점을 카메라에 담았어요.'); return }
     if (a === 'camfit') {
       const fl = project.floors.find((f) => f.id === c.floorId)
@@ -1595,6 +1600,14 @@ function openCamManager() {
     if (what === 'show') { setCamIcons(true); if (view === 'walk' || view === 'cam') setView('3d'); select({ kind: 'camera', id }); return }
     if (what === 'look') { select({ kind: 'camera', id }); lookThrough(id) }
   })
+}
+function setPreview(on: boolean, say = true) {
+  previewOn = on
+  const cb = document.getElementById('rs-previewon') as HTMLInputElement | null
+  if (cb) cb.checked = on
+  if (!on) previewEl.hidden = true
+  if (say) toast(on ? '미리보기 창을 켰어요.' : '미리보기 창을 껐어요. 카메라는 그대로예요. 왼쪽 "미리보기 창 표시"로 다시 켜요.')
+  renderPanels()
 }
 function setCamIcons(on: boolean) {
   camIcons = on
@@ -2052,7 +2065,7 @@ function frame() {
     }
     renderer.render(scene, camera)
     // 미리보기 창: 고른 카메라 시점 (초당 최대 10번)
-    const pc = CAMERA_ENABLED && sel?.kind === 'camera' && !stack ? camById(sel.id) : undefined
+    const pc = CAMERA_ENABLED && previewOn && sel?.kind === 'camera' && !stack ? camById(sel.id) : undefined
     previewEl.hidden = !pc || pc.floorId !== project.currentFloorId
     if (pc && !previewEl.hidden) {
       const ar = aspectRatio(pc.aspect)
@@ -2098,5 +2111,14 @@ function camScreen(id: string) {
   })
   return out
 }
-;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, setShadowType: (t: number) => { renderer.shadowMap.type = t as THREE.ShadowMapType; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }); renderer.shadowMap.needsUpdate = true }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
+;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, setShadowType: (t: number) => { renderer.shadowMap.type = t as THREE.ShadowMapType; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }); renderer.shadowMap.needsUpdate = true }, arrive: (floorId: string, type: string) => {
+    switchFloor(floorId); placeAtStairs(type)
+    const f = stairOf(plan, type) ?? stairOf(plan)
+    const ws = walkStart(plan)
+    aim.setFromCamera(new THREE.Vector2(0, 0), persp); aim.far = 3000
+    const h = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
+    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
+    const hh = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
+    return { floor: floorId, type, hasStair: !!stairOf(plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
+  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
   doors: () => doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
