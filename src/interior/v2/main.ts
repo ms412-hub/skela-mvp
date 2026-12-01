@@ -813,9 +813,7 @@ viewEl.addEventListener('pointermove', (e) => {
     if (mouseLocked()) {
       // 브라우저가 가끔 보내는 비정상적으로 큰 한 번의 움직임(튐)은 무시한다
       const mx = Math.abs(e.movementX) > 250 ? 0 : e.movementX, my = Math.abs(e.movementY) > 250 ? 0 : e.movementY
-      yaw -= mx * 0.0022
-      pitch = Math.max(-1.2, Math.min(1.2, pitch - my * 0.0022))
-      applyLook()
+      lookDX += mx; lookDY += my // 프레임마다 나눠서 반영한다(walkStep) — 마우스 이벤트가 고르지 않아도 화면이 부드럽게 돈다
       return
     }
     if (look) {
@@ -944,6 +942,7 @@ for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) padEl.addEventL
   if (m) padHeld.delete(m)
 })
 function walkStep(dt: number) {
+  applyMouseLook(dt)
   let f = 0, s = 0
   // 이동은 W A S D(와 화면 버튼)만. 방향키는 시점: ← → 고개 돌리기, ↑ ↓ 위아래 보기. Q·E도 고개 돌리기
   if (keys.has('w') || padHeld.has('f')) f += 1
@@ -969,7 +968,11 @@ function walkStep(dt: number) {
 const mouseLocked = () => document.pointerLockElement === renderer.domElement
 function lockMouse() {
   if (coarse || mouseLocked()) return
-  try { const r = renderer.domElement.requestPointerLock() as unknown; if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => toast('이 화면에서는 마우스 잠금을 쓸 수 없어요. 끌어서 둘러보세요.')) } catch { /* 지원하지 않으면 끌기로 둘러본다 */ }
+  try { const r = (renderer.domElement.requestPointerLock as (o?: { unadjustedMovement?: boolean }) => unknown).call(renderer.domElement, { unadjustedMovement: true }) as unknown; if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => { lockPlain() }) } catch { /* 지원하지 않으면 끌기로 둘러본다 */ }
+}
+// 일부 환경은 가속 없는 원본 마우스 입력(unadjustedMovement)을 지원하지 않는다: 보통 잠금으로 다시 시도
+function lockPlain() {
+  try { const r = renderer.domElement.requestPointerLock() as unknown; if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => toast('이 화면에서는 마우스 잠금을 쓸 수 없어요. 끌어서 둘러보세요.')) } catch { /* 끌기로 둘러본다 */ }
 }
 function toggleFullscreen() {
   if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
@@ -987,10 +990,20 @@ $('rs-cammgr')?.addEventListener('click', openCamManager)
 $('rs-previewon')?.addEventListener('change', (e) => setPreview((e.target as HTMLInputElement).checked, false))
 $('rs-preview-x').addEventListener('click', () => setPreview(false))
 $('rs-camicons')?.addEventListener('change', (e) => setCamIcons((e.target as HTMLInputElement).checked))
-document.addEventListener('pointerlockchange', () => { if (view === 'walk') renderHint() })
+document.addEventListener('pointerlockchange', () => { lookDX = 0; lookDY = 0; if (view === 'walk') renderHint() })
 document.addEventListener('fullscreenchange', () => { fsEl.textContent = document.fullscreenElement ? '전체화면 끝내기 (G)' : '전체화면 (G)' })
 
 // 앉기·눕기: 서 있던 자리와 시선을 기억해 두고, 걷는 키를 누르면 그 자리로 일어난다
+let lookDX = 0, lookDY = 0 // 아직 반영하지 않은 마우스 움직임(픽셀)
+const LOOK_SENS = 0.0022, LOOK_TAU = 0.025 // 감도(라디안/픽셀), 부드럽게 따라가는 시간(초)
+function applyMouseLook(dt: number) {
+  if (!lookDX && !lookDY) return
+  const k = 1 - Math.exp(-dt / LOOK_TAU)
+  const dx = Math.abs(lookDX) < 0.05 ? lookDX : lookDX * k, dy = Math.abs(lookDY) < 0.05 ? lookDY : lookDY * k
+  lookDX -= dx; lookDY -= dy
+  yaw -= dx * LOOK_SENS
+  pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * LOOK_SENS))
+}
 let seated: { x: number; z: number; yaw: number; pitch: number; eye: number } | null = null
 function standUp() {
   if (!seated) return
@@ -2120,5 +2133,5 @@ function camScreen(id: string) {
     const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
     const hh = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
     return { floor: floorId, type, hasStair: !!stairOf(plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
-  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
+  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw, pitch, pend: [lookDX, lookDY] }), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
   doors: () => doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
