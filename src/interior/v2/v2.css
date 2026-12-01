@@ -61,3 +61,17 @@
   .rs-floors { top: auto; bottom: 52px; max-width: calc(100% - 24px); }
   .rs-preview { bottom: 96px; }
 }
+
+/* 걷기: 조준점, 가리키는 가구 이름, 전체화면 버튼 */
+.rs-cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 1.5px rgba(0,0,0,.55); pointer-events: none; }
+.rs-target { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); background: rgba(20,24,22,.78); color: #fff; border-radius: 8px; padding: 6px 12px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+.rs-fs { position: absolute; right: 12px; top: 12px; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.rs-view:fullscreen { width: 100vw; height: 100vh; }
+
+/* 카메라 관리 */
+.rs-check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.rs-cm-wrap { max-height: 50vh; overflow: auto; }
+.rs-cm { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rs-cm th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.rs-cm td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.rs-cm-act { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

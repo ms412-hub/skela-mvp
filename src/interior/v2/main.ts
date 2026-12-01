@@ -116,7 +116,7 @@ root.innerHTML = `
   </header>
   <aside class="rs-left">
     <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
-    ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
+    ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
     <section class="rs-sec"><h2>가구 넣기</h2><div class="rs-cat" id="rs-cat"></div></section>
     <section class="rs-sec"><h2>방 구성</h2><ul class="rs-tree" id="rs-tree"></ul></section>
   </aside>
@@ -149,12 +149,15 @@ root.innerHTML = `
     <div class="rs-preview" id="rs-preview" hidden><span id="rs-preview-name"></span></div>
     <div class="rs-frame" id="rs-frame" hidden><span id="rs-frame-name"></span></div>
     <div class="rs-measure" id="rs-measure" hidden></div>
+    <div class="rs-cross" id="rs-cross" hidden></div>
+    <div class="rs-target" id="rs-target" hidden></div>
+    <button class="rs-fs" id="rs-fs" hidden>전체화면 (G)</button>
     <div class="rs-hint" id="rs-hint"></div>
   </main>
   <aside class="rs-right" id="rs-right"></aside>
 </div>`
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const viewEl = $('rs-view'), hintEl = $('rs-hint'), measureEl = $('rs-measure'), padEl = $('rs-pad')
+const viewEl = $('rs-view'), hintEl = $('rs-hint'), measureEl = $('rs-measure'), padEl = $('rs-pad'), crossEl = $('rs-cross'), targetEl = $('rs-target'), fsEl = $('rs-fs')
 const previewEl = $('rs-preview'), frameEl = $('rs-frame'), fadeEl = $('rs-fade')
 
 let toastTimer = 0
@@ -405,9 +408,10 @@ function frameRect(c: VCamera, W: number, H: number) {
 
 // 카메라를 끄는 중이면 아직 저장하지 않은 임시 카메라(camDraft)로 그린다
 let camDraft: VCamera | null = null
+let camIcons = true // 화면에 카메라 모양(몸통·시야·보는 점)을 그릴지
 function updateCamHelpers() {
   disposeGroup(helpers)
-  if (!CAMERA_ENABLED) return
+  if (!CAMERA_ENABLED || !camIcons) return
   if (stack || view === 'cam' || view === 'walk') return // 걷기에서는 아이콘이 눈앞을 가리므로 숨긴다
   const accent = new THREE.Color(cssVar('--accent'))
   for (const c0 of project.cameras) {
@@ -498,6 +502,10 @@ function setView(v: View) {
   grid.visible = v !== 'walk' && v !== 'cam'
   sun.castShadow = v !== 'plan'
   padEl.hidden = v !== 'walk' && !(v === 'cam' && PILOT_ENABLED)
+  crossEl.hidden = v !== 'walk' || coarse
+  fsEl.hidden = v !== 'walk' || coarse
+  targetEl.hidden = true
+  if (v !== 'walk') leaveImmersive()
   frameEl.hidden = v !== 'cam'
   if (v === 'walk') {
     if (stack) { stack = false; rebuild() }
@@ -743,6 +751,13 @@ const editable = () => !stack && view !== 'cam'
 viewEl.addEventListener('pointerdown', (e) => {
   if (e.target !== renderer.domElement) return
   down = { x: e.clientX, y: e.clientY }
+  if (view === 'walk' && !coarse) {
+    // 데스크톱: 한 번 누르면 마우스가 잠기고(누르고 있지 않아도) 움직임만으로 시점이 돌아간다. 잠긴 뒤 클릭은 상호작용
+    e.stopPropagation() // 궤도 조작·기즈모가 같은 눌림을 가로채지 않게
+    if (!mouseLocked()) lockMouse()
+    else if (e.button === 0) interact()
+    return
+  }
   if (view === 'walk' || (view === 'cam' && PILOT_ENABLED)) { look = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return }
   if (!editable() || tool !== 'select' || e.button !== 0 || gizmo.axis !== null || gizmo.dragging) return
   setRay(e)
@@ -776,6 +791,12 @@ viewEl.addEventListener('pointermove', (e) => {
     return
   }
   if (view === 'walk') {
+    if (mouseLocked()) {
+      yaw -= e.movementX * 0.0022
+      pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.0022))
+      applyLook()
+      return
+    }
     if (look) {
       yaw -= (e.clientX - look.x) * 0.005
       pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - look.y) * 0.005))
@@ -878,7 +899,7 @@ function setTool(t: Tool) {
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
 }
 function renderHint() {
-  if (view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : 'W A S D 걷기 · 방향키 둘러보기 · Shift 빨리 · 오르는 계단은 위층, 옆의 내려가는 계단은 아래층'; return }
+  if (view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · Shift 빨리'); return }
   if (view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
   if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
@@ -914,12 +935,125 @@ function walkStep(dt: number) {
   if (keys.has('arrowdown')) pitch = Math.max(-1.2, pitch - dt * 1.2)
   applyLook()
   if (!f && !s) return
+  if (seated) standUp()
   // 걷기 속도 초속 2.2m (예전 1.5m는 느렸다). Shift를 누르고 있으면 두 배로 달린다
   const speed = WALK_SPEED * (keys.has('shift') ? 2 : 1) * (floorH !== 0 ? 0.55 : 1) * dt, fx = -Math.sin(yaw), fz = -Math.cos(yaw)
   const dx = (fx * f - fz * s) * speed, dz = (fz * f + fx * s) * speed
   const p = persp.position
   if (!blocked(p.x + dx, p.z) && canStep(p.x + dx, p.z)) p.x += dx
   if (!blocked(p.x, p.z + dz) && canStep(p.x, p.z + dz)) p.z += dz
+}
+
+/* ───── 걷기: 마우스 잠금 · 전체화면 · 가구 상호작용 ───── */
+const mouseLocked = () => document.pointerLockElement === renderer.domElement
+function lockMouse() {
+  if (coarse || mouseLocked()) return
+  try { const r = renderer.domElement.requestPointerLock() as unknown; if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => toast('이 화면에서는 마우스 잠금을 쓸 수 없어요. 끌어서 둘러보세요.')) } catch { /* 지원하지 않으면 끌기로 둘러본다 */ }
+}
+function toggleFullscreen() {
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return }
+  // 사용자 동작 안에서 둘 다 요청한다
+  try { viewEl.requestFullscreen().catch(() => toast('이 화면에서는 전체화면을 쓸 수 없어요.')) } catch { /* 지원하지 않음 */ }
+  lockMouse()
+}
+function leaveImmersive() {
+  if (mouseLocked()) document.exitPointerLock()
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  if (seated) standUp()
+}
+fsEl.addEventListener('click', toggleFullscreen)
+$('rs-cammgr')?.addEventListener('click', openCamManager)
+$('rs-camicons')?.addEventListener('change', (e) => setCamIcons((e.target as HTMLInputElement).checked))
+document.addEventListener('pointerlockchange', () => { if (view === 'walk') renderHint() })
+document.addEventListener('fullscreenchange', () => { fsEl.textContent = document.fullscreenElement ? '전체화면 끝내기 (G)' : '전체화면 (G)' })
+
+// 앉기·눕기: 서 있던 자리와 시선을 기억해 두고, 걷는 키를 누르면 그 자리로 일어난다
+let seated: { x: number; z: number; yaw: number; pitch: number; eye: number } | null = null
+function standUp() {
+  if (!seated) return
+  persp.position.x = seated.x; persp.position.z = seated.z
+  yaw = seated.yaw; pitch = seated.pitch; seated = null
+  applyLook()
+}
+const SEAT: Record<string, { top: number; lie?: boolean }> = { chair: { top: 45 }, stool: { top: 72 }, ottoman: { top: 45 }, sofa: { top: 42 }, bed: { top: 52, lie: true } }
+const aim = new THREE.Raycaster()
+const REACH = 260 // cm
+function aimedFurniture() {
+  aim.setFromCamera(new THREE.Vector2(0, 0), persp)
+  aim.far = REACH
+  const hit = aim.intersectObjects(world.children, true).find((h) => (h.object as THREE.Mesh).isMesh && (h.object.userData.ref as Ref | undefined))
+  const ref = hit?.object.userData.ref as Ref | undefined
+  if (!hit || ref?.kind !== 'furniture') return null
+  const f = plan.furniture.find((q) => q.id === ref.id)
+  const g = furnGroups.get(ref.id)
+  return f && g ? { f, g } : null
+}
+function setEmissive(g: THREE.Object3D, match: (m: THREE.MeshStandardMaterial) => boolean, hex: number, on: boolean, power: number) {
+  g.traverse((o) => {
+    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+    if (!m || !(o as THREE.Mesh).isMesh || !match(m)) return
+    m.emissive.setHex(on ? hex : 0x000000); m.emissiveIntensity = on ? power : 0
+  })
+}
+type Action = { label: string; run: () => void }
+function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action | null {
+  if (f.type === 'pendant') {
+    const on = !!g.userData.on
+    return { label: on ? '조명 끄기' : '조명 켜기', run: () => {
+      const next = !on
+      g.userData.on = next
+      setEmissive(g, () => true, 0xffd08a, next, 0.45)
+      let light = g.userData.light as THREE.PointLight | undefined
+      if (!light) { light = new THREE.PointLight(0xffd9a0, 0, 700, 0); light.position.set(0, 150, 0); g.add(light); g.userData.light = light }
+      light.intensity = next ? 1.1 : 0
+    } }
+  }
+  if (f.type === 'tv') {
+    const on = !!g.userData.on
+    return { label: on ? 'TV 끄기' : 'TV 켜기', run: () => {
+      const next = !on
+      g.userData.on = next
+      setEmissive(g, (m) => m.color.getHexString() === "1d1f22", 0x5a8fc8, next, 0.35)
+    } }
+  }
+  const seat = SEAT[f.type]
+  if (seat) {
+    if (seated) return { label: '일어나기', run: standUp }
+    return { label: seat.lie ? '눕기' : '앉기', run: () => {
+      if (floorH !== 0) return
+      const p = persp.position, a = THREE.MathUtils.degToRad(f.rot), c = Math.cos(a), s = Math.sin(a)
+      const dx = p.x - f.x, dz = p.z - f.y
+      let lx = c * dx + s * dz
+      const lim = Math.max(0, f.w / 2 - (seat.lie ? 45 : 30))
+      lx = Math.max(-lim, Math.min(lim, lx))
+      const lz = seat.lie ? -f.d * 0.2 : f.type === 'sofa' ? 5 : 0
+      const top = seat.top * (f.h / (furnitureTypeV2(f.type)?.h ?? f.h))
+      seated = { x: p.x, z: p.z, yaw, pitch, eye: top + (seat.lie ? 28 : 72) }
+      p.x = f.x + c * lx - s * lz; p.z = f.y + s * lx + c * lz
+      yaw = Math.PI - a; pitch = seat.lie ? 1.0 : -0.05
+      applyLook()
+    } }
+  }
+  return null
+}
+function interact() {
+  if (view !== 'walk') return
+  if (seated) { standUp(); return }
+  const t = aimedFurniture()
+  const act = t && actionFor(t.f, t.g)
+  if (act) { act.run(); lastAim = '' }
+}
+let lastAim = '', aimTick = 0
+function updateAim() {
+  if (view !== 'walk' || coarse) return
+  if (++aimTick % 5) return
+  const t = seated ? null : aimedFurniture()
+  const act = seated ? { label: '일어나기', run: standUp } : t && actionFor(t.f, t.g)
+  const txt = seated ? '[F] 일어나기' : t ? `${furnitureTypeV2(t.f.type)?.name ?? t.f.type}${act ? ` · [F] ${act.label}` : ''}` : ''
+  if (txt === lastAim) return
+  lastAim = txt
+  targetEl.textContent = txt
+  targetEl.hidden = !txt
 }
 
 // 계단: 오르는 계단(stairs)에 서면 오른 만큼 눈높이가 오르고, 옆의 내려가는 계단(stairsdown)에서는 내려간다.
@@ -964,7 +1098,7 @@ function placeAtStairs(type = 'stairs') {
 function stairStep(dt: number) {
   const p = persp.position
   floorH = groundAt(p.x, p.z)
-  p.y += (EYE + floorH - p.y) * Math.min(1, dt * 12)
+  p.y += ((seated ? seated.eye : EYE) + floorH - p.y) * Math.min(1, dt * 12)
   const up = floorAt(1), down = floorAt(-1)
   if (up && floorH >= STAIR_SWITCH) { switchFloor(up); placeAtStairs('stairsdown'); arriveFade = 1 }
   else if (down && floorH <= -STAIR_SWITCH) { switchFloor(down); placeAtStairs('stairs'); arriveFade = 1 }
@@ -1374,8 +1508,10 @@ window.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return }
   if (view === 'walk') {
     if (k === ' ' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
+    if (k === 'f' && !e.repeat) { e.preventDefault(); interact(); return }
+    if (k === 'g' && !e.repeat) { e.preventDefault(); toggleFullscreen(); return }
     if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault() }
-    if (k === 'escape') setView('3d')
+    if (k === 'escape') { if (mouseLocked() || document.fullscreenElement) return; setView('3d') } // 마우스 잠금·전체화면 해제는 브라우저가 처리
     return
   }
   if (view === 'cam') {
@@ -1407,6 +1543,41 @@ viewEl.addEventListener('wheel', (e) => {
   commitPilotSoon()
 }, { passive: false })
 window.addEventListener('blur', () => { keys.clear(); padHeld.clear() })
+
+/* ───── 카메라 위치 확인 · 관리 (모든 카메라를 한 곳에서) ───── */
+function openCamManager() {
+  const rows = () => project.cameras.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(floorName(c.floorId))}</td><td>${PRESETS[c.preset].label}</td><td>${c.aspect}</td>` +
+    `<td class="rs-cm-act"><button class="rs-btn" data-cm="show:${c.id}" title="그 층으로 가서 3D 화면에 카메라 모양을 보여줘요">위치 보기</button><button class="rs-btn" data-cm="look:${c.id}" title="이 카메라가 찍을 화면을 봐요">카메라로 보기</button><button class="rs-btn danger" data-cm="del:${c.id}">삭제</button></td></tr>`).join('')
+  const draw = () => {
+    const byFloor = project.floors.map((f) => `${esc(f.name)} ${project.cameras.filter((c) => c.floorId === f.id).length}개`).join(' · ')
+    body.innerHTML = project.cameras.length
+      ? `<p class="rs-note">${project.cameras.length}개 카메라 · ${byFloor}</p><div class="rs-cm-wrap"><table class="rs-cm"><thead><tr><th>이름</th><th>층</th><th>종류</th><th>비율</th><th></th></tr></thead><tbody>${rows()}</tbody></table></div>`
+      : '<p class="rs-note">아직 카메라가 없어요. 왼쪽 카메라 칸의 + 버튼으로 만들어요.</p>'
+  }
+  const { el, close } = modal(`<h3>카메라 위치 확인 · 관리</h3>
+    <p class="rs-note">카메라는 이미지로 내보낼 <b>시점</b>이에요. 여기서 모든 카메라가 어느 층 어디를 찍는지 보고, 위치를 확인하거나 삭제해요. 자리를 바꾸려면 3D 화면의 카메라 몸통을 끌어요.</p>
+    <div id="cm-body"></div>
+    <div class="rs-row"><label class="rs-check"><input type="checkbox" id="cm-icons" ${camIcons ? 'checked' : ''}> 화면에 카메라 모양 표시</label><span class="rs-spacer"></span><button class="rs-btn" id="cm-close">닫기</button></div>`)
+  const body = el.querySelector('#cm-body') as HTMLElement
+  draw()
+  el.querySelector('#cm-close')?.addEventListener('click', close)
+  el.querySelector('#cm-icons')?.addEventListener('change', (e) => { setCamIcons((e.target as HTMLInputElement).checked) })
+  body.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cm]')
+    if (!b) return
+    const [what, id] = (b.dataset.cm as string).split(':')
+    if (what === 'del') { if (sel?.kind === 'camera' && sel.id === id) sel = null; commitProject(PR.removeCamera(project, id)); draw(); return }
+    close()
+    if (what === 'show') { setCamIcons(true); if (view === 'walk' || view === 'cam') setView('3d'); select({ kind: 'camera', id }); return }
+    if (what === 'look') { select({ kind: 'camera', id }); lookThrough(id) }
+  })
+}
+function setCamIcons(on: boolean) {
+  camIcons = on
+  const cb = document.getElementById('rs-camicons') as HTMLInputElement | null
+  if (cb) cb.checked = on
+  updateCamHelpers()
+}
 
 /* ───── 모달 공통 ───── */
 function modal(html: string): { el: HTMLElement; close: () => void } {
@@ -1833,7 +2004,7 @@ function frame() {
       helpers.visible = true; gizmoHelper.visible = gv
     }
   } else {
-    if (view === 'walk') { walkStep(dt); stairStep(dt) } else fadeEl.style.opacity = '0'
+    if (view === 'walk') { walkStep(dt); stairStep(dt); updateAim() } else fadeEl.style.opacity = '0'
     updateDoors(dt)
     if (view === '3d') {
       orbit3d.update()
@@ -1897,5 +2068,5 @@ function camScreen(id: string) {
   })
   return out
 }
-;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
+;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
   doors: () => doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
