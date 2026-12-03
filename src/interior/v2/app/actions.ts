@@ -8,7 +8,7 @@ import { type FurnitureV2 } from '../scene2.ts'
 import { PRESETS, fitOrthoSpan, makeCamera, type Aspect, type OutFormat, type Preset, type SizeName, type VCamera } from '../camera.ts'
 import * as PR from '../project.ts'
 import type { Sel, Tool, View } from './types.ts'
-import { S } from './state.ts'
+import { S, AUTOPLACE_KEY } from './state.ts'
 import { MOVE_SNAP, PILOT_ENABLED, SHUTTER_ENABLED } from './config.ts'
 import { $, toast } from './dom.ts'
 import { saveFile } from './files.ts'
@@ -21,7 +21,7 @@ import { attachGizmo, isLocked, normDeg, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
 import { commitPilotSoon, goToCameraFloor, grabCurrentView, lookThrough, newCamera, pilotZoom, setPreview, shoot } from './cameras.ts'
 import { fpsEl, root, viewEl } from './elements.ts'
-import { interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
+import { faceHouse, interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
 import type { RoofKind } from '../roof.ts'
 import { withoutExteriorDoors } from '../house.ts'
 import { findFreeSpot } from '../placement.ts'
@@ -35,7 +35,7 @@ export function addFurniture(type: string) {
   let next = P.addFurniture(S.plan, type, x, y, t)
   // 다른 가구·벽과 겹치지 않는 가까운 빈 자리에 넣는다(없으면 가운데에 그대로)
   const nf = next.furniture[next.furniture.length - 1]
-  const spot = findFreeSpot(S.plan, nf)
+  const spot = S.autoPlace ? findFreeSpot(S.plan, nf) : null
   if (spot && (spot.x !== nf.x || spot.y !== nf.y)) next = P.updateFurniture(next, nf.id, spot)
   setTool('select')
   commit(next)
@@ -155,6 +155,14 @@ export function onField(id: string, raw: string, checked: boolean) {
   }
 }
 
+// 자동 정렬 켬/끔 (버튼, A 키)
+export function toggleAutoPlace() {
+  S.autoPlace = !S.autoPlace
+  try { localStorage.setItem(AUTOPLACE_KEY, S.autoPlace ? 'on' : 'off') } catch { /* 기억 못 해도 지금은 바뀐다 */ }
+  renderPanels()
+  toast(S.autoPlace ? '자동 정렬을 켰어요. 가구가 벽에 붙고 서로 겹치지 않게 놓여요.' : '자동 정렬을 껐어요. 가구를 손으로 자유롭게 놓아요.')
+}
+
 // 저장·불러오기 창에 넘기는 연결: 새 프로젝트로 바꾸면 고른 것·쌓아 보기를 풀고 화면을 맞춘다
 const fileCtx = { project: () => S.project, replaceProject: (p: PR.Project) => { S.sel = null; S.stack = false; commitProject(p); fit() } }
 
@@ -167,6 +175,7 @@ export function initActions() {
     const d = t.dataset
     if (d.view) { if (S.stack && d.view !== '3d') { S.stack = false; rebuild() } setView(d.view as View) }
     else if (d.tool) setTool(d.tool as Tool)
+    else if ('autoplace' in d) toggleAutoPlace()
     else if (d.gizmo) { const m = d.gizmo as 'translate' | 'rotate'; S.gizmoOn = !(S.gizmoOn && S.gizmoMode === m); S.gizmoMode = m; attachGizmo(); renderPanels() }
     else if (d.add) addFurniture(d.add)
     else if (d.newcam) newCamera(d.newcam as Preset | 'current')
@@ -223,6 +232,7 @@ export function initActions() {
       if (k === ' ' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
       if (k === 'f' && !e.repeat) { e.preventDefault(); interact(); return }
       if (k === 'g' && !e.repeat) { e.preventDefault(); toggleFullscreen(); return }
+      if (k === 'h' && !e.repeat) { e.preventDefault(); faceHouse(); return }
       if (k === 'p' && !e.repeat) { S.fpsOn = !S.fpsOn; fpsEl.hidden = !S.fpsOn; return } // 화면 부드러움 확인용 FPS 표시
       if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault() }
       if (k === 'escape') { if (mouseLocked() || document.fullscreenElement) return; setView('3d') } // 마우스 잠금·전체화면 해제는 브라우저가 처리
@@ -246,7 +256,8 @@ export function initActions() {
     else if (k === 'n') setTool('window')
     else if (k === 'w') { S.gizmoOn = true; S.gizmoMode = 'translate'; attachGizmo(); renderPanels() }
     else if (k === 'e') { S.gizmoOn = true; S.gizmoMode = 'rotate'; attachGizmo(); renderPanels() }
-    else if (k === 'r') act('rot90')
+    else if (k === 'a' && !e.ctrlKey && !e.metaKey) toggleAutoPlace()
+  else if (k === 'r') act('rot90')
     else if (k === 'f') fit()
   })
   window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (S.view === 'cam') commitPilotSoon() })

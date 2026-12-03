@@ -3,7 +3,17 @@
 .rs-floors button { border: 0; background: transparent; border-radius: 6px; padding: 5px 11px; min-height: 30px; font-weight: 600; white-space: nowrap; }
 .rs-floors button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .rs-floors .sep { width: 1px; background: var(--line); margin: 3px 2px; }
-.rs-cat h3 { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; font-weight: 600; color: var(--muted); }
+.rs-cat { display: flex; flex-direction: column; gap: 6px; }
+.rs-catq { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; }
+.rs-catall { display: flex; gap: 6px; }
+.rs-catall button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11.5px; padding: 0; cursor: pointer; text-decoration: underline; }
+.rs-catgrp > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; padding: 5px 2px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); user-select: none; }
+.rs-catgrp > summary::-webkit-details-marker { display: none; }
+.rs-catgrp > summary::before { content: '▸'; display: inline-block; width: 10px; transition: transform .15s; }
+.rs-catgrp[open] > summary::before { transform: rotate(90deg); }
+.rs-catgrp > summary .n { font-family: var(--font-num); font-weight: 500; font-size: 11px; }
+.rs-catgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .rs-catgrp > summary::before { transition: none; } }
 .rs-cams { display: grid; gap: 6px; }
 .rs-presets { display: flex; flex-wrap: wrap; gap: 4px; }
 .rs-presets button { border: 1px dashed var(--line); background: var(--bg); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; min-height: 30px; }
@@ -100,3 +110,4 @@
 .rs-hpick-item { text-align: left; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); cursor: pointer; font: inherit; }
 .rs-hpick-item:hover, .rs-hpick-item:focus-visible { border-color: var(--accent); }
 .rs-hpick-item small { color: var(--muted); font-size: 12px; }
+@media (max-width: 900px) { .rs-catgrid { grid-template-columns: repeat(3, 1fr); } }

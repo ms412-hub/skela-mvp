@@ -26,7 +26,13 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 viewEl.prepend(renderer.domElement)
 export const scene = new THREE.Scene()
-export function applyTheme() { scene.background = new THREE.Color(cssVar('--viewport')) }
+// 걷기에서는 하늘색 배경과 먼 곳 안개(지평선)로 바깥에서도 위아래·방향을 알 수 있게 한다. 편집 보기는 화면 테마색
+export const SKY = 0xbcd3e6
+export function applyTheme() {
+  const walk = S.view === 'walk'
+  scene.background = new THREE.Color(walk ? SKY : cssVar('--viewport'))
+  scene.fog = walk ? new THREE.Fog(SKY, 2500, 9000) : null
+}
 applyTheme()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
@@ -110,7 +116,8 @@ export function rebuild() {
     }
   }
   // 걷기용 땅: 지금 층 바닥 높이 기준으로 1층 땅 높이에 둔다
-  const bb = P.planBounds(S.plan), span = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0, 500) * 4
+  // 안개 끝(90m)보다 넓게 깔아 땅 끝이 보이지 않게 한다
+  const bb = P.planBounds(S.plan), span = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0) + 2 * 9000
   lawn.scale.set(span, span, 1)
   lawn.position.set((bb.x0 + bb.x1) / 2, -PR.floorElevation(S.project, S.project.currentFloorId) - 2.5, (bb.y0 + bb.y1) / 2)
   lawn.visible = S.view === 'walk' && !S.stack
@@ -166,8 +173,8 @@ export function commitGizmo() {
   if (!g || !f) return
   // 화살표로 옮길 때도 벽에 붙이고, 겹치는 자리면 되돌린다(돌리기는 붙이지 않고 겹침만 본다)
   let cand = { ...f, x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }
-  if (S.gizmoMode === 'translate') cand = snapToWall(S.plan, cand)
-  if (!isFree(S.plan, cand)) { toast('다른 가구나 벽과 겹쳐서 되돌렸어요. (끌 때 Alt를 누르면 겹쳐 놓을 수 있어요)'); rebuild(); return }
+  if (S.autoPlace && S.gizmoMode === 'translate') cand = snapToWall(S.plan, cand)
+  if (S.autoPlace && !isFree(S.plan, cand)) { toast('다른 가구나 벽과 겹쳐서 되돌렸어요. (자동 정렬을 끄면 자유롭게 놓아요)'); rebuild(); return }
   if (cand.x === f.x && cand.y === f.y && cand.rot === f.rot) { rebuild(); return }
   commit(P.updateFurniture(S.plan, S.sel.id, { x: cand.x, y: cand.y, rot: cand.rot }))
 }

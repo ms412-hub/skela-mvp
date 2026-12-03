@@ -1,12 +1,13 @@
 // 걷기: 이동, 마우스 시점, 전체화면, 가구 상호작용, 계단, 자동문
 import * as THREE from 'three'
 import type { Plan } from '../../Plan.ts'
+import * as P from '../../Plan.ts'
 import { walkStart } from '../../unityExport.ts'
 import { furnitureTypeV2 } from '../catalog2.ts'
 import { arrivalYaw } from '../arrival.ts'
 import type { Ref } from './types.ts'
 import { S } from './state.ts'
-import { EYE, WALK_SPEED, coarse } from './config.ts'
+import { EYE, OUT_LIMIT, WALK_SPEED, coarse } from './config.ts'
 import { toast } from './dom.ts'
 import { applyLook, blocked } from './view.ts'
 import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, persp, renderer, world, otherFloors } from './scene.ts'
@@ -20,15 +21,31 @@ import { furnitureBlocks } from '../placement.ts'
 /* ───── 걷기 ───── */
 export const keys = new Set<string>(), padHeld = new Set<string>()
 // 1층에서 집 밖에 나가면 다른 층들을 보여 준다(밖에서 집 전체가 보이게). 몇 프레임마다 한 번만 판정
-let outTick = 0, wasOut = false
+let outTick = 0, wasOut = false, outTold = false
+// 건물 바깥 테두리에서 얼마나 떨어졌는지(cm, 안쪽이면 0)
+export function distFromHouse(x: number, z: number) {
+  const b = P.planBounds(S.plan)
+  return Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - z, 0, z - b.y1))
+}
 export function updateOutside() {
-  if (!otherFloors || ++outTick % 6) return
+  if (++outTick % 6) return
   const p = persp.position
+  // 템플릿을 바꿔 집이 작아지면 걷던 자리가 집에서 멀리 떨어질 수 있다 → 현관(계단)으로 되돌린다
+  if (distFromHouse(p.x, p.z) > OUT_LIMIT + 300) { placeAtStairs(); toast('건물에서 너무 멀어서 집 안으로 돌아왔어요.'); return }
   const out = !floorAt(-1) && isOutside(S.plan, { x: p.x, y: p.z })
-  if (out === wasOut) return
-  wasOut = out
-  otherFloors.visible = out
-  renderer.shadowMap.needsUpdate = true
+  if (out !== wasOut) {
+    wasOut = out
+    if (out && !outTold) { outTold = true; toast(coarse ? '집 밖이에요. 화면을 끌어 건물을 찾아요.' : '집 밖이에요. H 키를 누르면 건물 쪽으로 돌아봐요.') }
+  }
+  // 장면을 다시 만들면 다른 층 묶음도 새로 생기므로 보임 상태를 직접 맞춘다
+  if (otherFloors && otherFloors.visible !== out) { otherFloors.visible = out; renderer.shadowMap.needsUpdate = true }
+}
+// H: 건물 가운데를 바라보게 돈다 (밖에서 방향을 잃었을 때)
+export function faceHouse() {
+  const b = P.planBounds(S.plan), p = persp.position
+  const dx = (b.x0 + b.x1) / 2 - p.x, dz = (b.y0 + b.y1) / 2 - p.z
+  if (Math.hypot(dx, dz) < 1) return
+  S.yaw = Math.atan2(-dx, -dz); S.pitch = 0.05; applyLook()
 }
 export function walkStep(dt: number) {
   applyMouseLook(dt)
@@ -193,6 +210,8 @@ export const floorAt = (d: number) => S.project.floors[S.project.floors.findInde
 export function canStep(x: number, z: number) {
   // 2층 이상에서는 집 밖으로 나갈 수 없다(밖으로 나가는 것은 1층에서만)
   if (floorAt(-1) && isOutside(S.plan, { x, y: z })) return false
+  // 1층 밖에서도 건물에서 15m 넘게는 못 간다(멀리 가서 길을 잃지 않게)
+  if (distFromHouse(x, z) > OUT_LIMIT) return false
   const g = groundAt(x, z)
   if (Math.abs(g - S.floorH) > 30) return false
   if (g >= STAIR_SWITCH && !floorAt(1)) return false

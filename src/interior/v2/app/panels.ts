@@ -17,6 +17,10 @@ import { ROOF_KINDS } from '../roof.ts'
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
 
+const CLOSED_CATS_KEY = 'skela-room-v2-closed-cats'
+function loadClosedCats(): string[] { try { const v = JSON.parse(localStorage.getItem(CLOSED_CATS_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] } }
+function saveClosedCats(v: string[]) { try { localStorage.setItem(CLOSED_CATS_KEY, JSON.stringify(v)) } catch { /* 기억 못 해도 된다 */ } }
+
 export function renderFloors() {
   const tabs = S.project.floors.map((f) => `<button data-floor="${f.id}" aria-pressed="${!S.stack && f.id === S.project.currentFloorId}">${esc(f.name)}</button>`).join('')
   $('rs-floors').innerHTML = tabs + `<span class="sep"></span><button data-act="addfloor" title="층 추가">+</button><button data-act="stack" aria-pressed="${S.stack}" title="모든 층 쌓아 보기">쌓아 보기</button>`
@@ -146,6 +150,7 @@ export function renderPanels() {
   ;($('rs-undo') as HTMLButtonElement).disabled = !hist.canUndo()
   ;($('rs-redo') as HTMLButtonElement).disabled = !hist.canRedo()
   root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)))
+  viewEl.querySelector<HTMLButtonElement>('[data-autoplace]')?.setAttribute('aria-pressed', String(S.autoPlace))
   viewEl.querySelectorAll<HTMLButtonElement>('[data-gizmo]').forEach((b) => b.setAttribute('aria-pressed', String(S.gizmoOn && b.dataset.gizmo === S.gizmoMode)))
   ;($('rs-tools') as HTMLElement).hidden = !editable() || S.view === 'walk'
   $('rs-floors').hidden = S.view === 'cam' // 카메라로 보는 동안은 층 탭을 숨겨 버튼과 겹치지 않게
@@ -160,7 +165,31 @@ export function initPanels() {
   
   {
     const cats: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
-    $('rs-cat').innerHTML = cats.map((c) => `<h3>${CATEGORY_NAME[c]}</h3>` + CATALOG_V2.filter((t) => t.category === c).map((t) => `<button data-add="${t.id}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('')).join('')
+    // 분류마다 접고 펼 수 있다. 접은 상태는 이 브라우저에 기억한다. 위의 찾기 칸으로 이름을 걸러 볼 수 있다
+    const closed = loadClosedCats()
+    $('rs-cat').innerHTML = `<input type="search" id="rs-catq" class="rs-catq" placeholder="가구 찾기 (예: 침대)" aria-label="가구 찾기" />` +
+      `<div class="rs-catall"><button type="button" data-catall="open">모두 펴기</button><button type="button" data-catall="close">모두 접기</button></div>` +
+      cats.map((c) => {
+        const items = CATALOG_V2.filter((t) => t.category === c)
+        return `<details class="rs-catgrp" data-cat="${c}" ${closed.includes(c) ? '' : 'open'}><summary>${CATEGORY_NAME[c]} <span class="n">${items.length}</span></summary><div class="rs-catgrid">` +
+          items.map((t) => `<button data-add="${t.id}" data-name="${t.name}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('') + '</div></details>'
+      }).join('')
+    const catEl = $('rs-cat')
+    catEl.addEventListener('toggle', () => saveClosedCats([...catEl.querySelectorAll<HTMLDetailsElement>('details[data-cat]')].filter((d) => !d.open).map((d) => d.dataset.cat as string)), true)
+    catEl.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-catall]')
+      if (!b) return
+      catEl.querySelectorAll<HTMLDetailsElement>('details[data-cat]').forEach((d) => { d.open = b.dataset.catall === 'open' })
+    })
+    ;($('rs-catq') as HTMLInputElement).addEventListener('input', (e) => {
+      const q = (e.target as HTMLInputElement).value.trim()
+      catEl.querySelectorAll<HTMLDetailsElement>('details[data-cat]').forEach((d) => {
+        let any = false
+        d.querySelectorAll<HTMLElement>('[data-add]').forEach((b) => { const hit = !q || (b.dataset.name ?? '').includes(q); b.hidden = !hit; any ||= hit })
+        d.hidden = !any
+        if (q && any) d.open = true // 찾는 동안은 맞는 분류를 펼친다
+      })
+    })
     if (CAMERA_ENABLED) $('rs-presets').innerHTML = PRESET_ORDER.map((p) => `<button data-newcam="${p}">+ ${PRESETS[p].label}</button>`).join('') + `<button data-newcam="current">+ 현재 시점</button>`
   }
 }

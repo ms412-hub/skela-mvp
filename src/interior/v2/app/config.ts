@@ -9,3 +9,5 @@ export const CAMERA_ENABLED = true
 // 카메라 안에서 직접 조종(끌기·W A S D·확대)과 찰칵 버튼은 사용자 요청으로 뺀다. 카메라 목록·아이콘·미리보기·카메라로 보기 틀은 남긴다
 export const PILOT_ENABLED = false
 export const SHUTTER_ENABLED = false
+// 걷기: 1층에서 집 밖으로 나갈 수 있는 거리(건물 바깥 테두리에서 cm). 넘어서 있으면 현관으로 되돌린다
+export const OUT_LIMIT = 1500

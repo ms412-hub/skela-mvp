@@ -8,7 +8,7 @@ import { isOutside } from './house.ts'
 // 바닥에 까는 것: 무엇과도 겹쳐도 된다
 export const FLOOR_ITEMS = new Set(['tile', 'floortile', 'rug'])
 // 벽에 붙여 쓰는 가구: 벽 가까이 가져가면 뒷면이 벽에 붙고 방향이 맞춰진다
-export const WALL_ITEMS = new Set(['bed', 'sofa', 'desk', 'wardrobe', 'bookshelf', 'counter', 'fridge', 'tv', 'toilet', 'basin', 'bathtub', 'upper', 'tallcab', 'washer', 'dryer', 'rack', 'vanity', 'dresser', 'mirror'])
+export const WALL_ITEMS = new Set(['bed', 'sofa', 'desk', 'wardrobe', 'bookshelf', 'counter', 'fridge', 'tv', 'toilet', 'basin', 'bathtub', 'upper', 'tallcab', 'washer', 'dryer', 'rack', 'vanity', 'dresser', 'mirror', 'stairs', 'stairsdown'])
 // 의자류는 탁자류 밑으로 밀어 넣을 수 있다
 const SEATS = new Set(['chair', 'stool', 'ottoman'])
 const TABLES = new Set(['dining', 'desk', 'table', 'island', 'vanity', 'counter'])

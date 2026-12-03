@@ -19,6 +19,9 @@ function legacy(): PR.Project | null {
 const building0 = ensureLibrary(kv, legacy, sampleProject, 'apartment', Date.now())
 // 예전 방식으로 저장해 둔 작업(건물 하나만 저장하던 칸들)이 남아 있으면 각각 따로 건물로 가져온다
 export const importedOld = importOldSaves(kv, [STORE_KEY, ...OLD_STORE_KEYS], Date.now(), [STORE_KEY])
+// 자동 정렬 켬/끔은 보는 사람마다의 설정이라 이 브라우저에만 기억한다
+export const AUTOPLACE_KEY = 'skela-room-v2-autoplace'
+function loadAutoPlace(): boolean { try { return localStorage.getItem(AUTOPLACE_KEY) !== 'off' } catch { return true } }
 const project0: PR.Project = loadBuilding(kv, building0) ?? sampleProject()
 
 export const S = {
@@ -32,6 +35,7 @@ export const S = {
   stack: false, // 전체 층 쌓아 보기 (보기 전용)
   gizmoMode: 'translate' as 'translate' | 'rotate',
   gizmoOn: !coarse,
+  autoPlace: loadAutoPlace(), // 가구 자동 정렬(벽에 붙기·겹침 막기). 끄면 손으로 자유롭게 놓는다
   wallStart: null as Vec | null,
   camView: null as string | null, // 'cam' 보기에서 보는 가상 카메라 id
   /* 장면 */

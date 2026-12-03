@@ -41,6 +41,8 @@ export function layoutHtml(): string {
       <hr />
       <button data-gizmo="translate">화살표: 이동 <kbd>W</kbd></button>
       <button data-gizmo="rotate">화살표: 회전 <kbd>E</kbd></button>
+      <hr />
+      <button data-autoplace title="켜면 가구가 벽에 붙고 서로 겹치지 않게 놓여요. 끄면 손으로 자유롭게 놓아요. 끌 때 Alt를 누르면 잠깐 반대로 바뀌어요.">자동 정렬 <kbd>A</kbd></button>
     </div>
     <div class="rs-corner"><button class="rs-btn" id="rs-fit" title="방 전체 보기 (F)">전체 보기</button></div>
     <div class="rs-pad" id="rs-pad" hidden>

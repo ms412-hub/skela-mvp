@@ -148,7 +148,7 @@ export function setTool(t: Tool) {
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
 }
 export function renderHint() {
-  if (S.view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · P 프레임 표시 · Shift 빨리'); return }
+  if (S.view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · H 건물 쪽 보기 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · H 건물 쪽 보기 · P 프레임 표시 · Shift 빨리'); return }
   if (S.view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
   if (S.view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (S.stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
@@ -281,10 +281,11 @@ export function initInput() {
       if (!f) return
       // 벽 가까이 가면 뒷면이 벽에 붙고, 다른 가구·벽과 겹치는 자리는 빨갛게 표시한다. Alt를 누른 채 끌면 자유롭게 놓는다
       let cand = { ...f, x: P.snapTo(g.x + S.drag.ox, MOVE_SNAP), y: P.snapTo(g.y + S.drag.oy, MOVE_SNAP) }
-      if (!e.altKey) cand = snapToWall(S.plan, cand)
+      const auto = S.autoPlace !== e.altKey // Alt는 지금 설정을 잠깐 반대로
+      if (auto) cand = snapToWall(S.plan, cand)
       grp.position.x = cand.x; grp.position.z = cand.y
       grp.rotation.y = -THREE.MathUtils.degToRad(cand.rot)
-      const bad = !e.altKey && !isFree(S.plan, cand)
+      const bad = auto && !isFree(S.plan, cand)
       if (!bad) S.drag.last = { x: cand.x, y: cand.y, rot: cand.rot }
       if (bad !== S.drag.bad) { S.drag.bad = bad; tintFurniture(grp, bad) }
       return
@@ -328,7 +329,7 @@ export function initInput() {
       if (d.moved && grp) {
         const f = S.plan.furniture.find((q) => q.id === d.id)
         const to = d.bad ? d.last : { x: Math.round(grp.position.x), y: Math.round(grp.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(grp.rotation.y))) }
-        if (d.bad) toast(d.last ? '다른 가구나 벽과 겹쳐서, 마지막으로 비어 있던 자리에 뒀어요. (Alt를 누른 채 끌면 겹쳐 놓을 수 있어요)' : '겹치는 자리라 옮기지 못했어요. (Alt를 누른 채 끌면 겹쳐 놓을 수 있어요)')
+        if (d.bad) toast(d.last ? '다른 가구나 벽과 겹쳐서, 마지막으로 비어 있던 자리에 뒀어요. (자동 정렬을 끄거나 Alt를 누른 채 끌면 자유롭게 놓아요)' : '겹치는 자리라 옮기지 못했어요. (자동 정렬을 끄거나 Alt를 누른 채 끌면 자유롭게 놓아요)')
         if (f && to && (to.x !== f.x || to.y !== f.y || to.rot !== f.rot)) commit(P.updateFurniture(S.plan, d.id, to))
         else rebuild() // 바뀐 것이 없으면 화면만 원래대로
       }
