@@ -1,5 +1,7 @@
 // 보기 전환(평면·3D·걷기·카메라), 화면 맞추기, 크기 조절
+import * as THREE from 'three'
 import * as P from '../../Plan.ts'
+import { gableDims } from '../roof.ts'
 import { walkStart } from '../../unityExport.ts'
 import type { View } from './types.ts'
 import { S } from './state.ts'
@@ -41,6 +43,18 @@ export function fit() {
     ortho.zoom = 1
     ortho.position.set(cx, 2000, cz); ortho.up.set(0, 0, -1); ortho.lookAt(cx, 0, cz); ortho.updateProjectionMatrix()
     orbitPlan.target.set(cx, 0, cz); orbitPlan.update()
+  } else if (S.view === '3d' && S.stack) {
+    // 쌓아 보기: 집 전체(모든 층 + 지붕)를 감싸는 공을 화면 시야에 맞춰 넣는다. 작은 집을 여러 층 쌓아도 잘리지 않게
+    const kind = S.project.roof?.kind ?? 'none'
+    const roofH = kind === 'gable' ? gableDims(b).rise + 20 : kind === 'flat' ? 60 : 0
+    const top = S.project.floors.length * S.project.floorGap + roofH
+    const r = 0.5 * Math.hypot(b.x1 - b.x0, b.y1 - b.y0, top)
+    const vf = THREE.MathUtils.degToRad(persp.fov), hf = 2 * Math.atan(Math.tan(vf / 2) * (w / h))
+    const dist = (r / Math.sin(Math.min(vf, hf) / 2)) * 1.02
+    const dir = new THREE.Vector3(0.15, 0.95, 1.05).normalize()
+    orbit3d.target.set(cx, top / 2, cz)
+    persp.position.copy(orbit3d.target).addScaledVector(dir, dist)
+    orbit3d.update()
   } else if (S.view === '3d') {
     const lift = S.stack ? S.project.floors.length * S.project.floorGap * 0.5 : 0
     persp.position.set(cx + size * 0.15, size * 0.95 + lift, cz + size * 1.05)
