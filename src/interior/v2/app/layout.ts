@@ -67,6 +67,7 @@ export function layoutHtml(): string {
     <div class="rs-cross" id="rs-cross" hidden></div>
     <div class="rs-target" id="rs-target" hidden></div>
     <button class="rs-fs" id="rs-fs" hidden>전체화면 (G)</button>
+    <button class="rs-btn rs-facehouse" id="rs-facehouse" hidden title="건물 쪽으로 돌아보기 (H)">🏠 건물 쪽 보기</button>
     <div class="rs-fps" id="rs-fps" hidden></div>
     <div class="rs-hint" id="rs-hint"></div>
   </main>

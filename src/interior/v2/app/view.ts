@@ -6,7 +6,7 @@ import { S } from './state.ts'
 import { setWallOpacity, setWallTransparent } from './sceneBoxes.ts'
 import { EYE, coarse, PILOT_ENABLED } from './config.ts'
 import { applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
-import { crossEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
+import { crossEl, faceEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { commitPilot, updateCamHelpers } from './cameras.ts'
 import { leaveImmersive } from './walk.ts'
 import { setTool } from './input.ts'
@@ -69,7 +69,7 @@ export function setView(v: View) {
   crossEl.hidden = v !== 'walk' || coarse
   fsEl.hidden = v !== 'walk' || coarse
   targetEl.hidden = true
-  if (v !== 'walk') leaveImmersive()
+  if (v !== 'walk') { leaveImmersive(); faceEl.hidden = true }
   frameEl.hidden = v !== 'cam'
   if (v === 'walk') {
     S.stack = false

@@ -126,3 +126,9 @@ html:root[data-ab-theme="dark"] {
 /* 메뉴줄을 한 줄로: 템플릿 고르기 칸이 긴 이름 때문에 넓어지지 않게 */
 #rs-template { max-width: 210px; }
 .rs-top [data-theme-set] { padding-inline: 9px; }
+/* 걷기 중 집 밖에서: 건물 쪽 보기 버튼(왼쪽 아래, 휴대폰 이동 버튼과 반대편) */
+.rs-facehouse { position: absolute; left: 14px; bottom: 50px; z-index: 5; min-height: 46px; padding: 0 14px; border-radius: 8px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.18); }
+/* 휴대폰 걷기: 아래쪽은 이동 버튼·건물 쪽 보기 버튼 자리라 층 탭은 위 왼쪽으로 올린다(겹침 방지) */
+@media (max-width: 900px) {
+  .rs-view:has(.rs-pad:not([hidden])) .rs-floors { top: 10px; bottom: auto; left: 12px; transform: none; max-width: calc(100% - 130px); }
+}

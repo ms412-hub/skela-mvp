@@ -11,7 +11,7 @@ import { EYE, OUT_LIMIT, WALK_SPEED, coarse } from './config.ts'
 import { toast } from './dom.ts'
 import { applyLook, blocked } from './view.ts'
 import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, persp, renderer, world, otherFloors } from './scene.ts'
-import { fadeEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
+import { faceEl, fadeEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { act } from './actions.ts'
 import { switchFloor } from './store.ts'
 import { renderHint } from './input.ts'
@@ -35,9 +35,11 @@ export function updateOutside() {
   // 템플릿을 바꿔 집이 작아지면 걷던 자리가 집에서 멀리 떨어질 수 있다 → 현관(계단)으로 되돌린다
   if (distFromHouse(p.x, p.z) > OUT_LIMIT + 300) { placeAtStairs(); toast('건물에서 너무 멀어서 집 안으로 돌아왔어요.'); return }
   const out = !floorAt(-1) && isOutside(S.plan, { x: p.x, y: p.z })
+  // 집 밖에서는 "건물 쪽 보기" 버튼을 띄운다(휴대폰은 H 키가 없으니 이 버튼으로)
+  if (faceEl.hidden === out) faceEl.hidden = !out
   if (out !== wasOut) {
     wasOut = out
-    if (out && !outTold) { outTold = true; try { localStorage.setItem(OUT_TOLD_KEY, '1') } catch { /* 저장 못 해도 이번엔 한 번만 */ } toast(coarse ? '집 밖이에요. 화면을 끌어 건물을 찾아요.' : '집 밖이에요. H 키를 누르면 건물 쪽으로 돌아봐요.') }
+    if (out && !outTold) { outTold = true; try { localStorage.setItem(OUT_TOLD_KEY, '1') } catch { /* 저장 못 해도 이번엔 한 번만 */ } toast(coarse ? '집 밖이에요. 왼쪽 아래 "건물 쪽 보기"를 누르면 건물 쪽으로 돌아봐요.' : '집 밖이에요. H 키(또는 왼쪽 아래 버튼)로 건물 쪽으로 돌아봐요.') }
   }
   // 장면을 다시 만들면 다른 층 묶음도 새로 생기므로 보임 상태를 직접 맞춘다
   if (otherFloors && otherFloors.visible !== out) { otherFloors.visible = out; renderer.shadowMap.needsUpdate = true }
@@ -266,6 +268,7 @@ export function updateDoors(dt: number): boolean {
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다
 export function initWalk() {
+  faceEl.addEventListener('click', (e) => { e.stopPropagation(); faceHouse() })
   padEl.addEventListener('pointerdown', (e) => {
     const m = (e.target as HTMLElement).closest<HTMLElement>('[data-move]')?.dataset.move
     if (m) { padHeld.add(m); (e.target as HTMLElement).setPointerCapture(e.pointerId) }
