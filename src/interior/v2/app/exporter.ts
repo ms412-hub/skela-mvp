@@ -72,7 +72,7 @@ function buildExportScene(c: VCamera, o: ImgOpts) {
     return m
   }
   const g = new THREE.Group()
-  const meshes = addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: ctx.project().floors[0]?.plan.wallColor ?? fl.plan.wallColor }).meshes
+  const meshes = addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: PR.exteriorColor(ctx.project()) }).meshes
   s.add(g)
   const lineMats: LineMaterial[] = []
   if (lines) {

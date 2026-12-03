@@ -91,6 +91,7 @@ export function onField(id: string, raw: string, checked: boolean) {
   if (id === 'pj-gap') return Number.isFinite(v) && commitProject({ ...S.project, floorGap: Math.max(200, v) })
   if (id === 'p-floor') return commit({ ...S.plan, floorColor: raw })
   if (id === 'p-wall') return commit({ ...S.plan, wallColor: raw })
+  if (id === 'pj-ext') return commitProject({ ...S.project, exteriorColor: raw })
   const s = S.sel
   if (!s) return
   if (s.kind === 'camera') {

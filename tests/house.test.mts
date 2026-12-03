@@ -41,3 +41,13 @@ test('층 간격까지 벽을 올린다(원본은 그대로)', () => {
 test('벽이 없으면 어디든 바깥', () => {
   assert.equal(isOutside({ ...plan(), walls: [] }, { x: 0, y: 0 }), true)
 })
+
+import { exteriorColor, newProject, toProjectFile, fromAnyFile } from '../src/interior/v2/project.ts'
+test('바깥벽색: 기본은 1층 벽 색, 정하면 그 색, 저장·불러오기 유지', () => {
+  const p = newProject({ ...plan(), wallColor: '#112233' })
+  assert.equal(exteriorColor(p), '#112233')
+  const q = { ...p, exteriorColor: '#abcdef' }
+  assert.equal(exteriorColor(q), '#abcdef')
+  assert.equal(exteriorColor(fromAnyFile(JSON.parse(JSON.stringify(toProjectFile(q)))).project), '#abcdef')
+  assert.equal(fromAnyFile(JSON.parse(JSON.stringify(toProjectFile({ ...p, exteriorColor: 'red' })))).project.exteriorColor, undefined)
+})

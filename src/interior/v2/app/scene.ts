@@ -75,8 +75,8 @@ export function rebuild() {
   S.wallFades = []
   S.wallSolids = []
   S.doorLeaves = []
-  // 집 바깥은 한 색: 1층 벽 색으로 모든 층의 바깥 겉면을 칠한다
-  const ext = { color: S.project.floors[0]?.plan.wallColor ?? S.plan.wallColor }
+  // 집 바깥은 한 색: 프로젝트의 바깥벽색(정하지 않았으면 1층 벽 색)으로 모든 층의 바깥 겉면을 칠한다
+  const ext = { color: PR.exteriorColor(S.project) }
   if (S.stack) {
     S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const all = S.project.floors.map((f) => P.planBounds(f.plan))

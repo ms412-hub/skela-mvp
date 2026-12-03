@@ -118,7 +118,8 @@ export function renderInspector() {
         <div class="rs-field"><label for="fl-name">이 층 이름</label><input type="text" id="fl-name" value="${esc(fl.name)}" /></div>
         ${num('pj-gap', '층 간격 (cm)', S.project.floorGap, 'min="200" step="10"')}
         <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
-        <div class="rs-field"><label for="p-wall">벽색</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
+        <div class="rs-field"><label for="p-wall">벽색 (이 층 실내)</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
+        <div class="rs-field"><label for="pj-ext">바깥벽색 (집 전체)</label><input type="color" id="pj-ext" value="${PR.exteriorColor(S.project)}" /></div>
       </div>
       <div class="rs-stat"><span>이 층 바깥 크기</span><b>${((b.x1 - b.x0) / 100).toFixed(1)} × ${((b.y1 - b.y0) / 100).toFixed(1)} m</b></div>
       <div class="rs-stat"><span>이 층 넓이 (대략)</span><b>${m2.toFixed(1)} m² · ${(m2 / 3.3058).toFixed(1)}평</b></div>
