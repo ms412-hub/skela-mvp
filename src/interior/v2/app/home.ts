@@ -12,6 +12,7 @@ import { resetHistory, syncPlan } from './store.ts'
 import { fit, setView } from './view.ts'
 import { renderPanels } from './panels.ts'
 import { endWall } from './input.ts'
+import { syncThemeButtons, themeSegHtml } from './theme.ts'
 
 const KIND_LABEL: Record<L.Entry['kind'], string> = { apartment: '아파트', house: '주택', custom: '내 건물' }
 let homeEl: HTMLElement | null = null
@@ -75,10 +76,12 @@ function render() {
       <span class="rs-spacer"></span>
       <button class="rs-btn primary" data-hpick>+ 새 건물</button>
       <button class="rs-btn" data-hback>← 편집으로 돌아가기</button>
+      ${themeSegHtml()}
     </header>
     <p class="rs-note rs-hnote">건물마다 따로 저장돼요. 하나를 열면 그 건물만 편집해요. 이름은 카드에서 바로 고칠 수 있어요.</p>
     ${picker}
     <div class="rs-bgrid">${cards}</div>`
+  syncThemeButtons()
 }
 
 export function openHome() {

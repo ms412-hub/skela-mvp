@@ -29,6 +29,7 @@ import { initCameras } from './app/cameras.ts'
 import { initPanels } from './app/panels.ts'
 import { initActions } from './app/actions.ts'
 import { initHome, openHome, openBuilding } from './app/home.ts'
+import { initTheme } from './app/theme.ts'
 import '../studio/studio.css'
 import './v2.css'
 
@@ -114,6 +115,7 @@ function frame() {
 }
 
 /* ───── 시작: 이벤트 연결(원래 코드 순서대로) → 내보내기 연결 → 첫 화면 ───── */
+initTheme()
 initView()
 initInput()
 initWalk()

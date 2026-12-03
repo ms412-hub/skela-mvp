@@ -111,3 +111,18 @@
 .rs-hpick-item:hover, .rs-hpick-item:focus-visible { border-color: var(--accent); }
 .rs-hpick-item small { color: var(--muted); font-size: 12px; }
 @media (max-width: 900px) { .rs-catgrid { grid-template-columns: repeat(3, 1fr); } }
+
+/* 화면 모드 고르기(기본/다크): 컴퓨터 설정이나 바깥 페이지의 data-theme보다 앞선다(선택자 우선순위를 한 단계 높임) */
+html:root[data-ab-theme="light"] {
+  --bg: #eef0ec; --panel: #fbfcfa; --ink: #1c2320; --muted: #5d6863; --line: #d6dbd5;
+  --accent: #2c6b58; --accent-ink: #ffffff; --accent-soft: #dcebe4; --danger: #a8403a; --viewport: #dfe3dd;
+  color-scheme: light;
+}
+html:root[data-ab-theme="dark"] {
+  --bg: #131715; --panel: #1b201e; --ink: #e4e9e6; --muted: #98a39e; --line: #2c3431;
+  --accent: #5fb398; --accent-ink: #0d1411; --accent-soft: #1f3a31; --danger: #e07a72; --viewport: #222825;
+  color-scheme: dark;
+}
+/* 메뉴줄을 한 줄로: 템플릿 고르기 칸이 긴 이름 때문에 넓어지지 않게 */
+#rs-template { max-width: 210px; }
+.rs-top [data-theme-set] { padding-inline: 9px; }

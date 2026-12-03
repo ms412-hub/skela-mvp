@@ -1,6 +1,7 @@
 // 화면 뼈대 HTML (상태 없음)
 import { TEMPLATES } from '../../templates.ts'
 import { CAMERA_ENABLED } from './config.ts'
+import { themeSegHtml } from './theme.ts'
 
 export function layoutHtml(): string {
   return `
@@ -24,6 +25,7 @@ export function layoutHtml(): string {
       <button class="rs-btn" id="rs-file">저장 · 불러오기</button>
       <button class="rs-btn primary" id="rs-export">내보내기</button>
     </div>
+    ${themeSegHtml()}
   </header>
   <aside class="rs-left">
     <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
