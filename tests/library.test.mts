@@ -53,3 +53,18 @@ test('목록이 망가져 있어도 예시 건물로 다시 시작한다', () =>
   const id = L.ensureLibrary(kv, () => null, house, 'house', 1)
   assert.ok(L.loadBuilding(kv, id))
 })
+
+test('예전 저장 칸들의 작업을 각각 따로 건물로 가져오고, 다시 열어도 또 가져오지 않는다', () => {
+  const kv = mem()
+  const cur = L.ensureLibrary(kv, () => apt(), house, 'house', 1) // 지금 칸(r15)은 처음에 옮겨짐
+  kv.set('old-r14', JSON.stringify({ format: 'skela-room-project', version: 2, project: { ...house(), name: '내가 하던 집' } }))
+  kv.set('old-r13', '{broken')
+  const made = L.importOldSaves(kv, ['cur-r15', 'old-r14', 'old-r13', 'old-r12'], 100, ['cur-r15'])
+  assert.equal(made.length, 1)
+  assert.equal(L.loadBuilding(kv, made[0])?.name, '내가 하던 집 · 예전 작업')
+  assert.equal(L.listBuildings(kv).length, 2)
+  assert.equal(L.getCurrent(kv), cur) // 지금 연 건물은 그대로
+  assert.deepEqual(L.importOldSaves(kv, ['cur-r15', 'old-r14', 'old-r13', 'old-r12'], 200, ['cur-r15']), [])
+  L.deleteBuilding(kv, made[0])
+  assert.deepEqual(L.importOldSaves(kv, ['old-r14'], 300), []) // 지운 것을 되살리지 않는다
+})

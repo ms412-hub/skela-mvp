@@ -7,8 +7,9 @@ import type { VCamera } from '../camera.ts'
 import type { Sel, Tool, View } from './types.ts'
 import type { WallFade, DoorLeaf } from './sceneBoxes.ts'
 import type { Solid } from '../arrival.ts'
-import { STORE_KEY, coarse } from './config.ts'
-import { browserKV, ensureLibrary, loadBuilding } from '../library.ts'
+import type { WalkSolid } from '../placement.ts'
+import { STORE_KEY, OLD_STORE_KEYS, coarse } from './config.ts'
+import { browserKV, ensureLibrary, importOldSaves, loadBuilding } from '../library.ts'
 
 // 건물 목록에서 마지막으로 열었던 건물을 연다. 목록이 처음이면 예전 한 건물 저장분(STORE_KEY)을 첫 건물로 옮긴다
 export const kv = browserKV()
@@ -16,6 +17,8 @@ function legacy(): PR.Project | null {
   try { const raw = kv.get(STORE_KEY); return raw ? PR.fromAnyFile(JSON.parse(raw)).project : null } catch { return null }
 }
 const building0 = ensureLibrary(kv, legacy, sampleProject, 'apartment', Date.now())
+// 예전 방식으로 저장해 둔 작업(건물 하나만 저장하던 칸들)이 남아 있으면 각각 따로 건물로 가져온다
+export const importedOld = importOldSaves(kv, [STORE_KEY, ...OLD_STORE_KEYS], Date.now(), [STORE_KEY])
 const project0: PR.Project = loadBuilding(kv, building0) ?? sampleProject()
 
 export const S = {
@@ -35,6 +38,7 @@ export const S = {
   camera: null as unknown as THREE.Camera, // 지금 그리는 편집 카메라 (scene.ts가 채움)
   wallFades: [] as WallFade[],
   wallSolids: [] as Solid[],
+  furnSolids: [] as WalkSolid[], // 걷기에서 몸으로 막히는 가구
   doorLeaves: [] as DoorLeaf[],
   /* 가상 카메라 */
   camDraft: null as VCamera | null, // 끄는 중인 임시 카메라
@@ -47,7 +51,8 @@ export const S = {
   chipTimer: 0,
   /* 입력 */
   down: null as { x: number; y: number } | null,
-  drag: null as { id: string; ox: number; oy: number; moved: boolean } | null,
+  // 가구 끌기: last = 마지막으로 겹치지 않던 자리, bad = 지금 자리가 겹치는지
+  drag: null as { id: string; ox: number; oy: number; moved: boolean; last: { x: number; y: number; rot: number } | null; bad: boolean } | null,
   look: null as { x: number; y: number } | null,
   camDrag: null as { id: string; part: 'body' | 'target'; start: VCamera; moved: boolean } | null,
   // 오른쪽 버튼 끌기: 고른 카메라를 마우스로 돌리거나(Shift: 옮기기)

@@ -6,6 +6,7 @@ import { findTemplate } from '../templates.ts'
 import { furnitureTypeV2 } from './catalog2.ts'
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
+import { snapToWall } from './placement.ts'
 
 export type BuildingKind = 'apartment' | 'house'
 export type BuildingTemplate = { id: string; kind: BuildingKind; name: string; desc: string; build: () => PR.Project }
@@ -24,7 +25,10 @@ function put(p: Plan, type: string, x: number, y: number, rot = 0, size?: { w?: 
   if (!t) return p
   p = P.addFurniture(p, type, x, y, t)
   const id = p.furniture[p.furniture.length - 1].id
-  return rot || size ? P.updateFurniture(p, id, { rot, ...size }) : p
+  if (rot || size) p = P.updateFurniture(p, id, { rot, ...size })
+  // 벽 가까이 둔 가구는 뒷면이 벽에 딱 붙게 맞춘다(벽 속으로 파고들지 않게)
+  const f = p.furniture[p.furniture.length - 1], sn = snapToWall(p, f)
+  return sn === f ? p : P.updateFurniture(p, id, { x: sn.x, y: sn.y, rot: sn.rot })
 }
 // 욕실 한 칸 (0..250 × 0..250, 왼쪽 위 모서리). 문은 오른쪽 칸막이 벽에
 function bathCorner(p: Plan): Plan {
@@ -89,7 +93,7 @@ function house2(): PR.Project {
   f1 = put(f1, 'rug', 830, 450, 90)
   f1 = put(f1, 'sofa', 720, 450, 270)
   f1 = put(f1, 'counter', 32, 560, 270)
-  f1 = put(f1, 'fridge', 40, 720, 270)
+  f1 = put(f1, 'fridge', 40, 730, 270)
   f1 = put(f1, 'dining', 260, 560)
   f1 = put(f1, 'chair', 230, 505); f1 = put(f1, 'chair', 290, 505)
   f1 = put(f1, 'chair', 230, 615, 180); f1 = put(f1, 'chair', 290, 615, 180)

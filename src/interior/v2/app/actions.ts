@@ -24,6 +24,7 @@ import { fpsEl, root, viewEl } from './elements.ts'
 import { interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
 import type { RoofKind } from '../roof.ts'
 import { withoutExteriorDoors } from '../house.ts'
+import { findFreeSpot } from '../placement.ts'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -31,7 +32,11 @@ export function addFurniture(type: string) {
   if (!t || S.stack) return
   const b = P.planBounds(S.plan), n = S.plan.furniture.length
   const x = P.snapTo((b.x0 + b.x1) / 2 + ((n % 3) - 1) * 30, MOVE_SNAP), y = P.snapTo((b.y0 + b.y1) / 2 + (n % 2 ? 30 : -30), MOVE_SNAP)
-  const next = P.addFurniture(S.plan, type, x, y, t)
+  let next = P.addFurniture(S.plan, type, x, y, t)
+  // 다른 가구·벽과 겹치지 않는 가까운 빈 자리에 넣는다(없으면 가운데에 그대로)
+  const nf = next.furniture[next.furniture.length - 1]
+  const spot = findFreeSpot(S.plan, nf)
+  if (spot && (spot.x !== nf.x || spot.y !== nf.y)) next = P.updateFurniture(next, nf.id, spot)
   setTool('select')
   commit(next)
   select({ kind: 'furniture', id: next.furniture[next.furniture.length - 1].id })

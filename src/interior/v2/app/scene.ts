@@ -8,7 +8,7 @@ import * as PR from '../project.ts'
 import type { Ref } from './types.ts'
 import { S } from './state.ts'
 import { MOVE_SNAP } from './config.ts'
-import { cssVar } from './dom.ts'
+import { cssVar, toast } from './dom.ts'
 import { addLights, aimSun, disposeGroup } from './threeUtil.ts'
 import { addBoxes } from './sceneBoxes.ts'
 import { viewEl } from './elements.ts'
@@ -17,6 +17,7 @@ import { updateCamHelpers } from './cameras.ts'
 import { commit } from './store.ts'
 import { wallsToFloorGap } from '../house.ts'
 import { buildRoof } from './roofMesh.ts'
+import { isFree, snapToWall, walkSolids } from '../placement.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -91,6 +92,7 @@ export function rebuild() {
     const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
+    S.furnSolids = walkSolids(S.plan)
     aimSun(sun, P.planBounds(S.plan))
     otherFloors = null
     if (walkMulti) {
@@ -160,6 +162,13 @@ export const normDeg = (d: number) => ((d % 360) + 360) % 360
 export function commitGizmo() {
   if (S.sel?.kind !== 'furniture') return
   const g = furnGroups.get(S.sel.id)
-  if (!g) return
-  commit(P.updateFurniture(S.plan, S.sel.id, { x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }))
+  const f = S.plan.furniture.find((q) => q.id === S.sel!.id)
+  if (!g || !f) return
+  // 화살표로 옮길 때도 벽에 붙이고, 겹치는 자리면 되돌린다(돌리기는 붙이지 않고 겹침만 본다)
+  let cand = { ...f, x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }
+  if (S.gizmoMode === 'translate') cand = snapToWall(S.plan, cand)
+  if (!isFree(S.plan, cand)) { toast('다른 가구나 벽과 겹쳐서 되돌렸어요. (끌 때 Alt를 누르면 겹쳐 놓을 수 있어요)'); rebuild(); return }
+  if (cand.x === f.x && cand.y === f.y && cand.rot === f.rot) { rebuild(); return }
+  commit(P.updateFurniture(S.plan, S.sel.id, { x: cand.x, y: cand.y, rot: cand.rot }))
 }
+

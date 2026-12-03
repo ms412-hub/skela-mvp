@@ -105,6 +105,28 @@ export function ensureLibrary(kv: KV, legacy: () => PR.Project | null, sample: (
   return id
 }
 
+// 예전 방식(건물 하나만 저장하던 칸들)에 남아 있는 작업을 각각 따로 건물로 가져온다. 한 번 가져온 칸은 다시 가져오지 않는다.
+// skip: 이미 목록에 들어와 있는 칸(처음 목록을 만들 때 옮긴 칸). 가져온 건물 id 목록을 돌려준다
+export const IMPORTED_KEY = 'skela-room-v2-imported'
+export function importOldSaves(kv: KV, keys: string[], now: number, skip: string[] = []): string[] {
+  let done: string[] = []
+  try { const raw = kv.get(IMPORTED_KEY); done = raw ? (JSON.parse(raw) as string[]) : [...skip] } catch { done = [...skip] }
+  if (!Array.isArray(done)) done = [...skip]
+  const made: string[] = []
+  for (const k of keys) {
+    if (done.includes(k)) continue
+    done.push(k)
+    try {
+      const raw = kv.get(k)
+      if (!raw) continue
+      const p = PR.fromAnyFile(JSON.parse(raw)).project
+      made.push(createBuilding(kv, { ...p, name: `${p.name} · 예전 작업` }, 'custom', now - made.length - 1))
+    } catch { /* 읽지 못하는 칸은 건너뛴다 */ }
+  }
+  kv.set(IMPORTED_KEY, JSON.stringify(done))
+  return made
+}
+
 // 브라우저 저장소 (막혀 있으면 이번 세션 동안만 메모리에 둔다)
 export function browserKV(): KV {
   const mem = new Map<string, string>()

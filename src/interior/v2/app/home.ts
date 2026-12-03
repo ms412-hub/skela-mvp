@@ -4,7 +4,7 @@ import { makeCamera } from '../camera.ts'
 import { sampleProject } from '../sample.ts'
 import { BUILDING_TEMPLATES, findBuildingTemplate } from '../projectTemplates.ts'
 import * as L from '../library.ts'
-import { S, kv } from './state.ts'
+import { S, kv, importedOld } from './state.ts'
 import { $, esc, toast } from './dom.ts'
 import { renderImage } from './exporter.ts'
 import { rebuild } from './scene.ts'
@@ -16,6 +16,7 @@ import { endWall } from './input.ts'
 const KIND_LABEL: Record<L.Entry['kind'], string> = { apartment: '아파트', house: '주택', custom: '내 건물' }
 let homeEl: HTMLElement | null = null
 let picking = false // 새 건물 템플릿 고르는 중
+let toldImport = false
 let armedDelete: string | null = null // 삭제를 한 번 누른 건물 (한 번 더 누르면 삭제)
 
 const fmtDate = (t: number) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
@@ -70,7 +71,7 @@ function render() {
     </section>` : ''
   homeEl.innerHTML = `
     <header class="rs-hhead">
-      <div class="rs-brand">Skela Room <span class="rs-badge">내 건물</span></div>
+      <div class="rs-brand">아르키 빌드 <span class="rs-badge">내 건물</span></div>
       <span class="rs-spacer"></span>
       <button class="rs-btn primary" data-hpick>+ 새 건물</button>
       <button class="rs-btn" data-hback>← 편집으로 돌아가기</button>
@@ -87,6 +88,8 @@ export function openHome() {
   render()
   // 지금 건물 그림은 화면을 띄운 뒤 만든다(기다리지 않게)
   void makeThumb().then(render)
+  // 예전 방식으로 저장돼 있던 작업을 가져왔으면 한 번 알려 준다
+  if (importedOld.length && !toldImport) { toldImport = true; toast(`예전에 작업하던 건물 ${importedOld.length}개를 목록에 가져왔어요. 이름 끝에 "예전 작업"이 붙어 있어요.`) }
 }
 function closeHome() { if (homeEl) homeEl.hidden = true }
 

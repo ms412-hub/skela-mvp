@@ -126,7 +126,7 @@ export async function renderImage(c: VCamera, o: ImgOpts, w: number, h: number, 
   }
   return out
 }
-const ASSET_README = 'Skela Room 3D export\nunits: 1 = 1 m, Y up, right-handed\nfront of furniture: +Z\nsingle item: origin at bottom center\n'
+const ASSET_README = 'Archi Build 3D export\nunits: 1 = 1 m, Y up, right-handed\nfront of furniture: +Z\nsingle item: origin at bottom center\n'
 
 // 가구 하나 스프라이트: 그 가구만, 일러스트 2:1 카메라로 맞춘 뒤 투명 여백을 잘라낸다
 export async function renderSprite(fid: string, format: OutFormat): Promise<HTMLCanvasElement | null> {
@@ -322,7 +322,7 @@ export function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
           const mtlName = `${objBase}.mtl`
           const mats: { name: string; color: string; opacity?: number }[] = []
           asset.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name) mats.push({ name: m.name, color: `#${m.color.getHexString()}`, opacity: m.opacity }) })
-          const objText = `# Skela Room · 1 unit = 1 m · Y up\nmtllib ${mtlName}\n` + new OBJExporter().parse(asset.root)
+          const objText = `# Archi Build · 1 unit = 1 m · Y up\nmtllib ${mtlName}\n` + new OBJExporter().parse(asset.root)
           const z = await zipBlob([{ name: `${objBase}.obj`, blob: objText }, { name: mtlName, blob: mtlText(mats) }, { name: 'README.txt', blob: ASSET_README }])
           dl.append(dlLink(z, `${objBase}_obj.zip`, `저장 · ${objBase}.obj + .mtl (ZIP, ${kb(z.size)})`))
         }

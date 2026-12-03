@@ -15,6 +15,7 @@ import { act } from './actions.ts'
 import { switchFloor } from './store.ts'
 import { renderHint } from './input.ts'
 import { isOutside } from '../house.ts'
+import { furnitureBlocks } from '../placement.ts'
 
 /* ───── 걷기 ───── */
 export const keys = new Set<string>(), padHeld = new Set<string>()
@@ -48,8 +49,9 @@ export function walkStep(dt: number) {
   const speed = WALK_SPEED * (keys.has('shift') ? 2 : 1) * (S.floorH !== 0 ? 0.55 : 1) * dt, fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw)
   const dx = (fx * f - fz * s) * speed, dz = (fz * f + fx * s) * speed
   const p = persp.position
-  if (!blocked(p.x + dx, p.z) && canStep(p.x + dx, p.z)) p.x += dx
-  if (!blocked(p.x, p.z + dz) && canStep(p.x, p.z + dz)) p.z += dz
+  // 벽과 가구를 뚫고 지나가지 않는다 (가구 안에 끼어 있을 때는 빠져나올 수 있다)
+  if (!blocked(p.x + dx, p.z) && !furnitureBlocks(S.furnSolids, p.x, p.z, p.x + dx, p.z) && canStep(p.x + dx, p.z)) p.x += dx
+  if (!blocked(p.x, p.z + dz) && !furnitureBlocks(S.furnSolids, p.x, p.z, p.x, p.z + dz) && canStep(p.x, p.z + dz)) p.z += dz
 }
 
 /* ───── 걷기: 마우스 잠금 · 전체화면 · 가구 상호작용 ───── */

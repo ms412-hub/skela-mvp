@@ -9,12 +9,13 @@ import type { Sel, Tool, Ref } from './types.ts'
 import { S } from './state.ts'
 import { MOVE_SNAP, GRID, coarse, PILOT_ENABLED } from './config.ts'
 import { cssVar, toast } from './dom.ts'
-import { furnGroups, gizmo, helpers, isLocked, renderer, scene, world } from './scene.ts'
+import { applyHighlight, furnGroups, gizmo, helpers, isLocked, normDeg, rebuild, renderer, scene, world } from './scene.ts'
 import { hintEl, measureEl, viewEl } from './elements.ts'
 import { camById, commit, commitProject, select } from './store.ts'
 import { interact, lockMouse, mouseLocked } from './walk.ts'
 import { activeOrbit, applyLook } from './view.ts'
 import { commitPilot, pilotLook, updateCamHelpers } from './cameras.ts'
+import { isFree, snapToWall } from '../placement.ts'
 
 /* ───── 입력 ───── */
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
@@ -101,6 +102,11 @@ export function draggedCamera(c: VCamera, part: 'body' | 'target', g: Vec): VCam
   }
   if (Math.hypot(n.pos.x - n.target.x, n.pos.y - n.target.y, n.pos.h - n.target.h) < 20) return c // 너무 가까우면 그대로
   return n
+}
+// 겹치는 자리에 있는 동안 가구를 빨갛게 보여 준다
+function tintFurniture(grp: THREE.Object3D, bad: boolean) {
+  if (!bad) { applyHighlight(); return }
+  grp.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (o as THREE.Mesh).isMesh) { m.emissive = new THREE.Color(0xd0433a); m.emissiveIntensity = 0.7 } })
 }
 export const editable = () => !S.stack && S.view !== 'cam'
 
@@ -204,7 +210,7 @@ export function initInput() {
       const g = groundPoint(e)
       if (!f || !g) return
       if (isLocked(f.id)) { toast('잠긴 가구예요. 오른쪽 속성에서 잠금을 풀면 옮길 수 있어요.'); return }
-      S.drag = { id: f.id, ox: f.x - g.x, oy: f.y - g.y, moved: false }
+      S.drag = { id: f.id, ox: f.x - g.x, oy: f.y - g.y, moved: false, last: null, bad: false }
       activeOrbit().enabled = false
       renderer.domElement.setPointerCapture(e.pointerId)
     }
@@ -271,8 +277,16 @@ export function initInput() {
       if (!g || !grp) return
       if (S.down && Math.hypot(e.clientX - S.down.x, e.clientY - S.down.y) > 3) S.drag.moved = true
       if (!S.drag.moved) return
-      grp.position.x = P.snapTo(g.x + S.drag.ox, MOVE_SNAP)
-      grp.position.z = P.snapTo(g.y + S.drag.oy, MOVE_SNAP)
+      const f = S.plan.furniture.find((q) => q.id === S.drag!.id)
+      if (!f) return
+      // 벽 가까이 가면 뒷면이 벽에 붙고, 다른 가구·벽과 겹치는 자리는 빨갛게 표시한다. Alt를 누른 채 끌면 자유롭게 놓는다
+      let cand = { ...f, x: P.snapTo(g.x + S.drag.ox, MOVE_SNAP), y: P.snapTo(g.y + S.drag.oy, MOVE_SNAP) }
+      if (!e.altKey) cand = snapToWall(S.plan, cand)
+      grp.position.x = cand.x; grp.position.z = cand.y
+      grp.rotation.y = -THREE.MathUtils.degToRad(cand.rot)
+      const bad = !e.altKey && !isFree(S.plan, cand)
+      if (!bad) S.drag.last = { x: cand.x, y: cand.y, rot: cand.rot }
+      if (bad !== S.drag.bad) { S.drag.bad = bad; tintFurniture(grp, bad) }
       return
     }
     if (S.tool === 'wall' && editable()) { const g = groundPoint(e); showWallPreview(g && wallSnap(g), e) }
@@ -311,7 +325,13 @@ export function initInput() {
       S.drag = null
       activeOrbit().enabled = S.view !== 'walk'
       const grp = furnGroups.get(d.id)
-      if (d.moved && grp) commit(P.updateFurniture(S.plan, d.id, { x: Math.round(grp.position.x), y: Math.round(grp.position.z) }))
+      if (d.moved && grp) {
+        const f = S.plan.furniture.find((q) => q.id === d.id)
+        const to = d.bad ? d.last : { x: Math.round(grp.position.x), y: Math.round(grp.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(grp.rotation.y))) }
+        if (d.bad) toast(d.last ? '다른 가구나 벽과 겹쳐서, 마지막으로 비어 있던 자리에 뒀어요. (Alt를 누른 채 끌면 겹쳐 놓을 수 있어요)' : '겹치는 자리라 옮기지 못했어요. (Alt를 누른 채 끌면 겹쳐 놓을 수 있어요)')
+        if (f && to && (to.x !== f.x || to.y !== f.y || to.rot !== f.rot)) commit(P.updateFurniture(S.plan, d.id, to))
+        else rebuild() // 바뀐 것이 없으면 화면만 원래대로
+      }
       return
     }
     if (!wasClick || e.target !== renderer.domElement || !editable() || S.view === 'walk' || gizmo.dragging) return

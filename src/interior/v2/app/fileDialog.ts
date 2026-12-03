@@ -9,7 +9,7 @@ export type FileCtx = { project: () => PR.Project; replaceProject: (p: PR.Projec
 
 export function openFile(ctx: FileCtx) {
   const { el, close } = modal(`<h3>저장 · 불러오기</h3>
-    <p class="rs-note">작업은 이 브라우저에 자동 저장돼요(기존 Skela Room과 따로). 예전 Skela Room에서 복사한 평면도도 붙여넣으면 1F로 바꿔서 열어요.</p>
+    <p class="rs-note">작업은 이 브라우저에 자동 저장돼요. 예전 편집기(Skela Room)에서 복사한 평면도도 붙여넣으면 1F로 바꿔서 열어요.</p>
     <textarea id="rs-json" spellcheck="false">${esc(JSON.stringify(PR.toProjectFile(ctx.project())))}</textarea>
     <div class="rs-row"><button class="rs-btn primary" id="rs-copy">복사</button><button class="rs-btn" id="rs-apply">붙여넣은 내용 불러오기</button><button class="rs-btn" id="rs-sample">예시 프로젝트로</button>${OLD_STORE_KEYS.some((k) => { try { return !!localStorage.getItem(k) } catch { return false } }) ? '<button class="rs-btn" id="rs-old">예전 작업 불러오기</button>' : ''}<span class="rs-spacer"></span><button class="rs-btn" id="rs-close">닫기</button></div>
     <p class="rs-err" id="rs-err" hidden></p>`)

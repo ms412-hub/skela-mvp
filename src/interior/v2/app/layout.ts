@@ -7,7 +7,7 @@ export function layoutHtml(): string {
 <div class="rs">
   <header class="rs-top">
     <button class="rs-btn" id="rs-home-btn" title="건물 목록으로 (건물마다 따로 저장돼요)">☰ 건물 목록</button>
-    <div class="rs-brand">Skela Room <span class="rs-badge" id="rs-bname-badge">v2 시제품</span> <small id="rs-bname"></small></div>
+    <div class="rs-brand">아르키 빌드 <span class="rs-badge" id="rs-bname-badge">v2 시제품</span> <small id="rs-bname"></small></div>
     <div class="rs-seg" role="group" aria-label="보기">
       <button data-view="plan">평면</button><button data-view="3d">3D</button><button data-view="walk">걷기</button>
     </div>
