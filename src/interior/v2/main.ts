@@ -13,17 +13,17 @@ import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, type Category } from './cat
 import { buildBoxesV2, cutawayWalls, isVisible, type FurnitureV2 } from './scene2.ts'
 import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, fitOrthoSpan, makeCamera, toThree, type Aspect, type OutFormat, type Preset, type SizeName, type VCamera } from './camera.ts'
 import * as PR from './project.ts'
-import { sampleProject } from './sample.ts'
 import { arrivalYaw } from './arrival.ts'
 import { turnCameraBy, angleDelta, slideCamera, aimYaw, aimHandle } from './cameraAim.ts'
 import { fileName, outputSize } from './exportJob.ts'
 import type { Sel, Tool, View, Ref } from './app/types.ts'
+import { S } from './app/state.ts'
 import { STORE_KEY, MOVE_SNAP, EYE, WALK_SPEED, GRID, coarse, CAMERA_ENABLED, PILOT_ENABLED, SHUTTER_ENABLED } from './app/config.ts'
 import { layoutHtml } from './app/layout.ts'
 import { $, cssVar, esc, num, opt, check, toast } from './app/dom.ts'
 import { FORMAT_NAME, fname } from './app/labels.ts'
 import { addLights, aimSun, disposeGroup, threeCam, frameRect } from './app/threeUtil.ts'
-import { addBoxes, type WallFade, type DoorLeaf } from './app/sceneBoxes.ts'
+import { addBoxes } from './app/sceneBoxes.ts'
 import { initDownloads, saveFile, toBlob } from './app/files.ts'
 import { initExport, openExport, renderImage } from './app/exporter.ts'
 import { openFile } from './app/fileDialog.ts'
@@ -34,52 +34,40 @@ import './v2.css'
 
 
 /* ───── 상태 ───── */
-function loadSaved(): PR.Project | null {
-  try { const raw = localStorage.getItem(STORE_KEY); return raw ? PR.fromAnyFile(JSON.parse(raw)).project : null } catch { return null }
-}
-let project: PR.Project = loadSaved() ?? sampleProject()
-let plan: Plan = PR.currentFloor(project).plan
-const hist = createHistory<PR.Project>(project)
-let sel: Sel = null
-let tool: Tool = 'select'
-let view: View = '3d'
-let stack = false // 전체 층 쌓아 보기 (보기 전용)
-let gizmoMode: 'translate' | 'rotate' = 'translate'
-let gizmoOn = !coarse
-let wallStart: Vec | null = null
-let camView: string | null = null // 'cam' 보기에서 보는 가상 카메라 id
 
-const syncPlan = () => { plan = PR.currentFloor(project).plan }
-const camById = (id: string) => project.cameras.find((c) => c.id === id)
-const floorName = (id: string) => project.floors.find((f) => f.id === id)?.name ?? '?'
+const hist = createHistory<PR.Project>(S.project)
+
+const syncPlan = () => { S.plan = PR.currentFloor(S.project).plan }
+const camById = (id: string) => S.project.cameras.find((c) => c.id === id)
+const floorName = (id: string) => S.project.floors.find((f) => f.id === id)?.name ?? '?'
 function commitProject(next: PR.Project) {
   if (!hist.commit(next)) return
-  project = next
+  S.project = next
   syncPlan()
-  if (sel && !findSel(sel)) sel = null
+  if (S.sel && !findSel(S.sel)) S.sel = null
   changed()
 }
-const commit = (next: Plan) => commitProject(PR.setFloorPlan(project, project.currentFloorId, next))
+const commit = (next: Plan) => commitProject(PR.setFloorPlan(S.project, S.project.currentFloorId, next))
 function changed() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(PR.toProjectFile(project))) } catch { /* 저장 불가면 넘어간다 */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(PR.toProjectFile(S.project))) } catch { /* 저장 불가면 넘어간다 */ }
   // 카메라로 보는 중이면 속성 변경·되돌리기를 조종 중인 사본에도 반영
-  if (view === 'cam' && camView && !pilotDirty) { const c = camById(camView); if (c) pilot = cloneCam(c) }
+  if (S.view === 'cam' && S.camView && !S.pilotDirty) { const c = camById(S.camView); if (c) S.pilot = cloneCam(c) }
   rebuild()
   renderPanels()
 }
-function undo() { const p = hist.undo(); if (p) { project = p; syncPlan(); if (sel && !findSel(sel)) sel = null; changed() } }
-function redo() { const p = hist.redo(); if (p) { project = p; syncPlan(); if (sel && !findSel(sel)) sel = null; changed() } }
+function undo() { const p = hist.undo(); if (p) { S.project = p; syncPlan(); if (S.sel && !findSel(S.sel)) S.sel = null; changed() } }
+function redo() { const p = hist.redo(); if (p) { S.project = p; syncPlan(); if (S.sel && !findSel(S.sel)) S.sel = null; changed() } }
 function findSel(s: NonNullable<Sel>) {
-  if (s.kind === 'furniture') return plan.furniture.find((f) => f.id === s.id) as FurnitureV2 | undefined
-  if (s.kind === 'wall') return plan.walls.find((w) => w.id === s.id)
-  if (s.kind === 'opening') return plan.openings.find((o) => o.id === s.id)
+  if (s.kind === 'furniture') return S.plan.furniture.find((f) => f.id === s.id) as FurnitureV2 | undefined
+  if (s.kind === 'wall') return S.plan.walls.find((w) => w.id === s.id)
+  if (s.kind === 'opening') return S.plan.openings.find((o) => o.id === s.id)
   return camById(s.id)
 }
-function select(s: Sel) { sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels(); renderHint() }
+function select(s: Sel) { S.sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels(); renderHint() }
 // 층 바꾸기는 되돌리기 기록에 넣지 않는다 (보기 전환)
 function switchFloor(id: string) {
-  project = PR.selectFloor(project, id)
-  syncPlan(); sel = null; endWall()
+  S.project = PR.selectFloor(S.project, id)
+  syncPlan(); S.sel = null; endWall()
   changed()
   fit()
 }
@@ -107,7 +95,7 @@ const sun = addLights(scene)
 
 const persp = new THREE.PerspectiveCamera(50, 1, 10, 30000)
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000)
-let camera: THREE.Camera = persp
+S.camera = persp
 const orbit3d = new OrbitControls(persp, renderer.domElement)
 orbit3d.enableDamping = true
 orbit3d.maxPolarAngle = Math.PI * 0.49
@@ -136,10 +124,7 @@ scene.add(world)
 const helpers = new THREE.Group() // 카메라 아이콘: 편집 화면에만, 내보내기에는 없다
 scene.add(helpers)
 const furnGroups = new Map<string, THREE.Group>()
-let wallFades: WallFade[] = []
-let wallSolids: { cx: number; cz: number; hw: number; hd: number; c: number; s: number }[] = []
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
-let doorLeaves: DoorLeaf[] = []
 const DOOR_OPEN_DIST = 130 // cm: 이 안으로 오면 열린다
 const DOOR_OPEN_ANGLE = (85 * Math.PI) / 180
 
@@ -149,22 +134,22 @@ function rebuild() {
   if (gizmo.object) gizmo.detach()
   disposeGroup(world)
   furnGroups.clear()
-  wallFades = []
-  wallSolids = []
-  doorLeaves = []
-  if (stack) {
-    project.floors.forEach((f) => addBoxes(world, f.plan, buildBoxesV2(f.plan), PR.floorElevation(project, f.id), false))
-    const all = project.floors.map((f) => P.planBounds(f.plan))
-    aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, project.floors.length * project.floorGap)
+  S.wallFades = []
+  S.wallSolids = []
+  S.doorLeaves = []
+  if (S.stack) {
+    S.project.floors.forEach((f) => addBoxes(world, f.plan, buildBoxesV2(f.plan), PR.floorElevation(S.project, f.id), false))
+    const all = S.project.floors.map((f) => P.planBounds(f.plan))
+    aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, S.project.floors.length * S.project.floorGap)
   } else {
-    const built = addBoxes(world, plan, buildBoxesV2(plan), 0, true)
+    const built = addBoxes(world, S.plan, buildBoxesV2(S.plan), 0, true)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
-    wallFades = built.fades; wallSolids = built.solids; doorLeaves = built.doors
-    aimSun(sun, P.planBounds(plan))
+    S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
+    aimSun(sun, P.planBounds(S.plan))
   }
-  const b = P.planBounds(plan)
+  const b = P.planBounds(S.plan)
   grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
-  if (view === 'walk') setWallBlend(false)
+  if (S.view === 'walk') setWallBlend(false)
   applyHighlight()
   attachGizmo()
   updateCamHelpers()
@@ -181,44 +166,41 @@ function applyHighlight() {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
     const ref = m.userData.ref as Ref | undefined
-    const on = !!sel && !!ref && ref.kind === sel.kind && ref.id === sel.id
+    const on = !!S.sel && !!ref && ref.kind === S.sel.kind && ref.id === S.sel.id
     const mat = m.material as THREE.MeshStandardMaterial
     mat.emissive = on ? accent : new THREE.Color(0x000000)
     mat.emissiveIntensity = on ? 0.45 : 0
   })
 }
 
-const isLocked = (id: string) => (plan.furniture.find((f) => f.id === id) as FurnitureV2 | undefined)?.locked === true
+const isLocked = (id: string) => (S.plan.furniture.find((f) => f.id === id) as FurnitureV2 | undefined)?.locked === true
 function attachGizmo() {
-  const g = sel?.kind === 'furniture' && !isLocked(sel.id) ? furnGroups.get(sel.id) : undefined
-  if (!g || !gizmoOn || view === 'walk' || view === 'cam' || stack) { if (gizmo.object) gizmo.detach(); return }
-  gizmo.camera = camera
-  gizmo.setMode(gizmoMode)
-  gizmo.showX = gizmo.showZ = gizmoMode === 'translate'
-  gizmo.showY = gizmoMode === 'rotate'
+  const g = S.sel?.kind === 'furniture' && !isLocked(S.sel.id) ? furnGroups.get(S.sel.id) : undefined
+  if (!g || !S.gizmoOn || S.view === 'walk' || S.view === 'cam' || S.stack) { if (gizmo.object) gizmo.detach(); return }
+  gizmo.camera = S.camera
+  gizmo.setMode(S.gizmoMode)
+  gizmo.showX = gizmo.showZ = S.gizmoMode === 'translate'
+  gizmo.showY = S.gizmoMode === 'rotate'
   gizmo.attach(g)
 }
 const normDeg = (d: number) => ((d % 360) + 360) % 360
 function commitGizmo() {
-  if (sel?.kind !== 'furniture') return
-  const g = furnGroups.get(sel.id)
+  if (S.sel?.kind !== 'furniture') return
+  const g = furnGroups.get(S.sel.id)
   if (!g) return
-  commit(P.updateFurniture(plan, sel.id, { x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }))
+  commit(P.updateFurniture(S.plan, S.sel.id, { x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }))
 }
 
 // 카메라를 끄는 중이면 아직 저장하지 않은 임시 카메라(camDraft)로 그린다
-let camDraft: VCamera | null = null
-let previewOn = true // 카메라를 골랐을 때 미리보기 창을 띄울지 (끄기는 카메라 삭제가 아니다)
-let camIcons = true // 화면에 카메라 모양(몸통·시야·보는 점)을 그릴지
 function updateCamHelpers() {
   disposeGroup(helpers)
-  if (!CAMERA_ENABLED || !camIcons) return
-  if (stack || view === 'cam' || view === 'walk') return // 걷기에서는 아이콘이 눈앞을 가리므로 숨긴다
+  if (!CAMERA_ENABLED || !S.camIcons) return
+  if (S.stack || S.view === 'cam' || S.view === 'walk') return // 걷기에서는 아이콘이 눈앞을 가리므로 숨긴다
   const accent = new THREE.Color(cssVar('--accent'))
-  for (const c0 of project.cameras) {
-    const c = camDraft && camDraft.id === c0.id ? camDraft : c0
-    if (c.floorId !== project.currentFloorId) continue
-    const on = sel?.kind === 'camera' && sel.id === c.id
+  for (const c0 of S.project.cameras) {
+    const c = S.camDraft && S.camDraft.id === c0.id ? S.camDraft : c0
+    if (c.floorId !== S.project.currentFloorId) continue
+    const on = S.sel?.kind === 'camera' && S.sel.id === c.id
     // 직교 카메라는 아주 멀리 있으니 방 가까이(6m)에 아이콘만 그린다
     const near = { ...c }
     const dx = c.pos.x - c.target.x, dy = c.pos.y - c.target.y, dh = c.pos.h - c.target.h, L = Math.hypot(dx, dy, dh)
@@ -261,7 +243,7 @@ function updateCamHelpers() {
 }
 
 /* ───── 편집 카메라와 보기 ───── */
-const activeOrbit = () => (view === 'plan' ? orbitPlan : orbit3d)
+const activeOrbit = () => (S.view === 'plan' ? orbitPlan : orbit3d)
 function resize() {
   const w = viewEl.clientWidth, h = viewEl.clientHeight
   if (!w || !h) return
@@ -275,8 +257,8 @@ function resize() {
 new ResizeObserver(resize).observe(viewEl)
 
 function viewBounds() {
-  if (!stack) return P.planBounds(plan)
-  const all = project.floors.map((f) => P.planBounds(f.plan))
+  if (!S.stack) return P.planBounds(S.plan)
+  const all = S.project.floors.map((f) => P.planBounds(f.plan))
   return { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }
 }
 function fit() {
@@ -284,28 +266,27 @@ function fit() {
   const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2
   const size = Math.max(b.x1 - b.x0, b.y1 - b.y0, 300)
   const w = viewEl.clientWidth || 800, h = viewEl.clientHeight || 600
-  if (view === 'plan') {
+  if (S.view === 'plan') {
     const halfH = Math.max((b.y1 - b.y0) * 0.6, ((b.x1 - b.x0) * 0.6) / (w / h), 200)
     ortho.top = halfH; ortho.bottom = -halfH; ortho.left = -halfH * (w / h); ortho.right = halfH * (w / h)
     ortho.zoom = 1
     ortho.position.set(cx, 2000, cz); ortho.up.set(0, 0, -1); ortho.lookAt(cx, 0, cz); ortho.updateProjectionMatrix()
     orbitPlan.target.set(cx, 0, cz); orbitPlan.update()
-  } else if (view === '3d') {
-    const lift = stack ? project.floors.length * project.floorGap * 0.5 : 0
+  } else if (S.view === '3d') {
+    const lift = S.stack ? S.project.floors.length * S.project.floorGap * 0.5 : 0
     persp.position.set(cx + size * 0.15, size * 0.95 + lift, cz + size * 1.05)
     orbit3d.target.set(cx, 60 + lift * 0.6, cz)
     orbit3d.update()
   }
 }
 
-let yaw = 0, pitch = 0
 function setView(v: View) {
-  if (v === view) return
-  if (v !== 'cam') { commitPilot(); camView = null; pilot = null }
-  view = v
+  if (v === S.view) return
+  if (v !== 'cam') { commitPilot(); S.camView = null; S.pilot = null }
+  S.view = v
   orbit3d.enabled = v === '3d'
   orbitPlan.enabled = v === 'plan'
-  camera = v === 'plan' ? ortho : persp
+  S.camera = v === 'plan' ? ortho : persp
   grid.visible = v !== 'walk' && v !== 'cam'
   sun.castShadow = v !== 'plan'
   // 걷기: 장면이 거의 안 움직이니 그림자를 매 프레임 다시 그리지 않는다(그림자 패스가 한 프레임 비용의 절반 가까이). 해상도도 조금 낮춰 가볍게
@@ -320,15 +301,15 @@ function setView(v: View) {
   if (v !== 'walk') leaveImmersive()
   frameEl.hidden = v !== 'cam'
   if (v === 'walk') {
-    if (stack) { stack = false; rebuild() }
-    if (tool !== 'select') setTool('select')
-    const start = walkStart(plan)
+    if (S.stack) { S.stack = false; rebuild() }
+    if (S.tool !== 'select') setTool('select')
+    const start = walkStart(S.plan)
     persp.position.set(start.x, EYE, start.y)
-    floorH = 0
-    yaw = Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))
-    pitch = -0.08
+    S.floorH = 0
+    S.yaw = Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))
+    S.pitch = -0.08
     applyLook()
-    for (const f of wallFades) { (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1; f.mesh.visible = true }
+    for (const f of S.wallFades) { (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1; f.mesh.visible = true }
   } else if (v !== 'cam') fit()
   // 걷기에서는 벽이 늘 불투명이라 투명 처리(정렬·혼합)를 꺼서 가볍게 한다. 다른 보기(벽이 흐려짐)에서는 다시 켠다
   setWallBlend(v !== 'walk')
@@ -337,15 +318,15 @@ function setView(v: View) {
   renderPanels()
 }
 function setWallBlend(on: boolean) {
-  for (const f of wallFades) {
+  for (const f of S.wallFades) {
     const m = f.mesh.material as THREE.MeshStandardMaterial
     if (m.transparent === on) continue
     m.transparent = on; m.depthWrite = true; m.needsUpdate = true
   }
 }
-function applyLook() { persp.rotation.set(pitch, yaw, 0, 'YXZ') }
+function applyLook() { persp.rotation.set(S.pitch, S.yaw, 0, 'YXZ') }
 function blocked(x: number, z: number): boolean {
-  for (const w of wallSolids) {
+  for (const w of S.wallSolids) {
     const dx = x - w.cx, dz = z - w.cz
     const lx = w.c * dx + w.s * dz, lz = -w.s * dx + w.c * dz
     if (Math.abs(lx) < w.hw + 22 && Math.abs(lz) < w.hd + 22) return true
@@ -357,13 +338,13 @@ function blocked(x: number, z: number): boolean {
 function lookThrough(id: string) {
   const c = camById(id)
   if (!c) return
-  if (c.floorId !== project.currentFloorId) { project = PR.selectFloor(project, c.floorId); syncPlan(); rebuild() }
-  if (stack) { stack = false; rebuild() }
+  if (c.floorId !== S.project.currentFloorId) { S.project = PR.selectFloor(S.project, c.floorId); syncPlan(); rebuild() }
+  if (S.stack) { S.stack = false; rebuild() }
   commitPilot()
-  camView = id
-  pilot = cloneCam(c)
+  S.camView = id
+  S.pilot = cloneCam(c)
   setView('cam')
-  view = 'cam'
+  S.view = 'cam'
   padEl.hidden = !PILOT_ENABLED
   frameEl.hidden = false
   ;($('rs-frame-name') as HTMLElement).textContent = `${c.name} · ${PRESETS[c.preset].label} · ${c.aspect}`
@@ -372,17 +353,14 @@ function lookThrough(id: string) {
 
 /* ───── 카메라 안에서 직접 조종 (카메라로 보기 상태) ───── */
 // 조종 중인 카메라는 임시 사본(pilot)에서 바꾸고, 손을 뗄 때 한 번만 저장한다 (되돌리기 한 단계)
-let pilot: VCamera | null = null
-let pilotDirty = false
-let pilotTimer = 0
 const cloneCam = (c: VCamera): VCamera => ({ ...c, pos: { ...c.pos }, target: { ...c.target }, output: { ...c.output } })
 function commitPilot() {
-  clearTimeout(pilotTimer)
-  if (!pilot || !pilotDirty) return
-  pilotDirty = false
-  commitProject(PR.upsertCamera(project, cloneCam(pilot)))
+  clearTimeout(S.pilotTimer)
+  if (!S.pilot || !S.pilotDirty) return
+  S.pilotDirty = false
+  commitProject(PR.upsertCamera(S.project, cloneCam(S.pilot)))
 }
-const commitPilotSoon = () => { clearTimeout(pilotTimer); pilotTimer = window.setTimeout(commitPilot, 450) }
+const commitPilotSoon = () => { clearTimeout(S.pilotTimer); S.pilotTimer = window.setTimeout(commitPilot, 450) }
 // 보는 방향: 원근은 카메라 자리에서 보는 점 방향, 직교는 보는 점에서 카메라 방향
 function angles(c: VCamera) {
   const persp3 = c.projection === 'perspective'
@@ -397,23 +375,23 @@ function setAngles(c: VCamera, yawA: number, pitchA: number) {
 }
 // 끌기: 오른쪽으로 끌면 오른쪽을 보고, 위로 끌면 위를 본다. 직교 카메라는 보는 점을 중심으로 돈다
 function pilotLook(dx: number, dy: number) {
-  if (!pilot) return
-  const a = angles(pilot)
-  if (pilot.projection === 'perspective') setAngles(pilot, a.yaw + dx * 0.004, Math.max(-1.4, Math.min(1.4, a.pitch - dy * 0.004)))
-  else setAngles(pilot, a.yaw - dx * 0.004, Math.max(0.09, Math.min(1.5706, a.pitch + dy * 0.004)))
-  pilotDirty = true
+  if (!S.pilot) return
+  const a = angles(S.pilot)
+  if (S.pilot.projection === 'perspective') setAngles(S.pilot, a.yaw + dx * 0.004, Math.max(-1.4, Math.min(1.4, a.pitch - dy * 0.004)))
+  else setAngles(S.pilot, a.yaw - dx * 0.004, Math.max(0.09, Math.min(1.5706, a.pitch + dy * 0.004)))
+  S.pilotDirty = true
 }
 // 확대·축소: 원근은 화각, 직교는 보이는 세로 길이
 function pilotZoom(dir: number) {
-  if (!pilot) return
+  if (!S.pilot) return
   const k = dir > 0 ? 0.9 : 1 / 0.9
-  if (pilot.projection === 'perspective') pilot.fovDeg = Math.round(Math.min(100, Math.max(20, pilot.fovDeg * k)))
-  else pilot.orthoSpan = Math.round(Math.max(50, pilot.orthoSpan * k))
-  pilotDirty = true
+  if (S.pilot.projection === 'perspective') S.pilot.fovDeg = Math.round(Math.min(100, Math.max(20, S.pilot.fovDeg * k)))
+  else S.pilot.orthoSpan = Math.round(Math.max(50, S.pilot.orthoSpan * k))
+  S.pilotDirty = true
 }
 // 이동: W·S 앞뒤, A·D 옆, Q·E 높이. 카메라와 보는 점을 같이 옮긴다
 function pilotStep(dt: number) {
-  if (!pilot) return
+  if (!S.pilot) return
   let f = 0, s = 0, u = 0
   if (keys.has('w') || keys.has('arrowup') || padHeld.has('f')) f += 1
   if (keys.has('s') || keys.has('arrowdown') || padHeld.has('b')) f -= 1
@@ -423,30 +401,28 @@ function pilotStep(dt: number) {
   if (keys.has('q')) u -= 1
   if (!f && !s && !u) return
   const fast = keys.has('shift') ? 2 : 1
-  const speed = (pilot.projection === 'perspective' ? 150 : pilot.orthoSpan * 0.6) * dt * fast
-  const yawA = Math.atan2(pilot.target.y - pilot.pos.y, pilot.target.x - pilot.pos.x)
+  const speed = (S.pilot.projection === 'perspective' ? 150 : S.pilot.orthoSpan * 0.6) * dt * fast
+  const yawA = Math.atan2(S.pilot.target.y - S.pilot.pos.y, S.pilot.target.x - S.pilot.pos.x)
   const fx = Math.cos(yawA), fy = Math.sin(yawA) // 앞(평면도)
   const rx = -fy, ry = fx // 오른쪽 (y가 아래인 평면도에서 앞을 시계 방향 90°)
   const mx = (fx * f + rx * s) * speed, my = (fy * f + ry * s) * speed, mh = u * speed
-  pilot.pos = { x: pilot.pos.x + mx, y: pilot.pos.y + my, h: pilot.pos.h + mh }
-  pilot.target = { x: pilot.target.x + mx, y: pilot.target.y + my, h: pilot.target.h + mh }
-  pilotDirty = true
+  S.pilot.pos = { x: S.pilot.pos.x + mx, y: S.pilot.pos.y + my, h: S.pilot.pos.h + mh }
+  S.pilot.target = { x: S.pilot.target.x + mx, y: S.pilot.target.y + my, h: S.pilot.target.h + mh }
+  S.pilotDirty = true
   commitPilotSoon()
 }
 
 /* ───── 찰칵: 지금 보이는 장면을 바로 이미지로 ───── */
-let lastShot: { blob: Blob; name: string; url: string } | null = null
-let chipTimer = 0
 async function shoot() {
   if (!CAMERA_ENABLED || !SHUTTER_ENABLED) return
-  if (stack) { toast('쌓아 보기에서는 찍을 수 없어요. 층을 골라주세요.'); return }
+  if (S.stack) { toast('쌓아 보기에서는 찍을 수 없어요. 층을 골라주세요.'); return }
   let cam: VCamera
-  if (view === 'cam' && pilot) cam = cloneCam(pilot)
+  if (S.view === 'cam' && S.pilot) cam = cloneCam(S.pilot)
   else {
-    const preset: Preset = view === 'plan' ? 'top' : view === 'walk' ? 'fps' : 'interior'
-    cam = makeCamera(preset, 'shot', '지금 화면', project.currentFloorId, P.planBounds(plan), '16:9')
+    const preset: Preset = S.view === 'plan' ? 'top' : S.view === 'walk' ? 'fps' : 'interior'
+    cam = makeCamera(preset, 'shot', '지금 화면', S.project.currentFloorId, P.planBounds(S.plan), '16:9')
     grabCurrentView(cam)
-    cam.cutaway = view === 'walk' ? 'none' : 'auto'
+    cam.cutaway = S.view === 'walk' ? 'none' : 'auto'
     cam.output = { format: 'png', transparent: false, size: 'FHD' }
   }
   const flash = $('rs-flash')
@@ -461,15 +437,15 @@ async function shoot() {
     const blob = await toBlob(cv, fmt === 'jpg' ? 'image/jpeg' : 'image/png')
     const d = new Date(), pad = (n: number) => String(n).padStart(2, '0')
     const stamp = `${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`
-    const name = fileName([project.name, floorName(cam.floorId), cam.name, stamp], fmt === 'jpg' ? 'jpg' : 'png')
-    if (lastShot) URL.revokeObjectURL(lastShot.url)
-    lastShot = { blob, name, url: URL.createObjectURL(blob) }
-    ;($('rs-shotimg') as HTMLImageElement).src = lastShot.url
+    const name = fileName([S.project.name, floorName(cam.floorId), cam.name, stamp], fmt === 'jpg' ? 'jpg' : 'png')
+    if (S.lastShot) URL.revokeObjectURL(S.lastShot.url)
+    S.lastShot = { blob, name, url: URL.createObjectURL(blob) }
+    ;($('rs-shotimg') as HTMLImageElement).src = S.lastShot.url
     $('rs-shotname').textContent = `${w}×${h}`
     const chip = $('rs-shotchip')
     chip.hidden = false
-    clearTimeout(chipTimer)
-    chipTimer = window.setTimeout(() => { chip.hidden = true }, 9000)
+    clearTimeout(S.chipTimer)
+    S.chipTimer = window.setTimeout(() => { chip.hidden = true }, 9000)
     await saveFile(blob, name)
   } catch (e) {
     toast((e as Error).message || '찍지 못했어요.')
@@ -484,7 +460,7 @@ const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 function setRay(e: PointerEvent | MouseEvent) {
   const r = renderer.domElement.getBoundingClientRect()
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
-  ray.setFromCamera(ndc, camera)
+  ray.setFromCamera(ndc, S.camera)
 }
 function pick(e: PointerEvent): Ref | null {
   setRay(e)
@@ -503,12 +479,12 @@ function groundPoint(e: PointerEvent | MouseEvent): Vec | null {
   return ray.ray.intersectPlane(ground, v) ? { x: v.x, y: v.z } : null
 }
 function wallSnap(p: Vec): Vec {
-  for (const w of plan.walls) for (const q of [w.a, w.b]) if (P.dist(p, q) < 25) return { ...q }
+  for (const w of S.plan.walls) for (const q of [w.a, w.b]) if (P.dist(p, q) < 25) return { ...q }
   let s = P.snapVec(p, GRID)
-  if (wallStart) {
-    const dx = s.x - wallStart.x, dy = s.y - wallStart.y
-    if (Math.abs(dy) < Math.abs(dx) * 0.14) s = { x: s.x, y: wallStart.y }
-    else if (Math.abs(dx) < Math.abs(dy) * 0.14) s = { x: wallStart.x, y: s.y }
+  if (S.wallStart) {
+    const dx = s.x - S.wallStart.x, dy = s.y - S.wallStart.y
+    if (Math.abs(dy) < Math.abs(dx) * 0.14) s = { x: s.x, y: S.wallStart.y }
+    else if (Math.abs(dx) < Math.abs(dy) * 0.14) s = { x: S.wallStart.x, y: s.y }
   }
   return s
 }
@@ -525,12 +501,12 @@ function showWallPreview(p: Vec | null, e?: PointerEvent) {
   if (!p) { preview.visible = dot.visible = false; measureEl.hidden = true; return }
   dot.visible = true
   dot.position.set(p.x, 1, p.y)
-  if (!wallStart) { preview.visible = false; measureEl.hidden = true; return }
-  const len = P.dist(wallStart, p)
+  if (!S.wallStart) { preview.visible = false; measureEl.hidden = true; return }
+  const len = P.dist(S.wallStart, p)
   preview.visible = len > 1
   preview.scale.set(Math.max(len, 1), P.WALL_HEIGHT, P.WALL_THICKNESS)
-  preview.position.set((wallStart.x + p.x) / 2, P.WALL_HEIGHT / 2, (wallStart.y + p.y) / 2)
-  preview.rotation.y = -Math.atan2(p.y - wallStart.y, p.x - wallStart.x)
+  preview.position.set((S.wallStart.x + p.x) / 2, P.WALL_HEIGHT / 2, (S.wallStart.y + p.y) / 2)
+  preview.rotation.y = -Math.atan2(p.y - S.wallStart.y, p.x - S.wallStart.x)
   if (e) {
     const r = viewEl.getBoundingClientRect()
     measureEl.hidden = false
@@ -540,12 +516,7 @@ function showWallPreview(p: Vec | null, e?: PointerEvent) {
   }
 }
 
-let down: { x: number; y: number } | null = null
-let drag: { id: string; ox: number; oy: number; moved: boolean } | null = null
-let look: { x: number; y: number } | null = null
-let camDrag: { id: string; part: 'body' | 'target'; start: VCamera; moved: boolean } | null = null
 // 오른쪽 버튼 끌기: 고른 카메라를 마우스로 돌리거나(Shift: 옮기기). 오른쪽 패널의 숫자 입력은 그대로 쓴다
-let camRight: { id: string; start: VCamera; x0: number; y0: number; slide: boolean; pitch: boolean; g0: Vec | null; a0: number | null; moved: boolean } | null = null
 function pointAtHeight(e: PointerEvent, h: number): Vec | null {
   setRay(e)
   const v = new THREE.Vector3()
@@ -569,186 +540,186 @@ function draggedCamera(c: VCamera, part: 'body' | 'target', g: Vec): VCamera {
   if (Math.hypot(n.pos.x - n.target.x, n.pos.y - n.target.y, n.pos.h - n.target.h) < 20) return c // 너무 가까우면 그대로
   return n
 }
-const editable = () => !stack && view !== 'cam'
+const editable = () => !S.stack && S.view !== 'cam'
 
 viewEl.addEventListener('pointerdown', (e) => {
   if (e.target !== renderer.domElement) return
-  down = { x: e.clientX, y: e.clientY }
-  if (view === 'walk' && !coarse) {
+  S.down = { x: e.clientX, y: e.clientY }
+  if (S.view === 'walk' && !coarse) {
     // 데스크톱: 한 번 누르면 마우스가 잠기고(누르고 있지 않아도) 움직임만으로 시점이 돌아간다. 잠긴 뒤 클릭은 상호작용
     e.stopPropagation() // 궤도 조작·기즈모가 같은 눌림을 가로채지 않게
     if (!mouseLocked()) lockMouse()
     else if (e.button === 0) interact()
     return
   }
-  if (view === 'walk' || (view === 'cam' && PILOT_ENABLED)) { look = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return }
-  if (e.button === 2 && editable() && (view === '3d' || view === 'plan') && sel?.kind === 'camera') {
-    const c = camById(sel.id)
-    if (c && c.projection === 'perspective' && c.floorId === project.currentFloorId) {
+  if (S.view === 'walk' || (S.view === 'cam' && PILOT_ENABLED)) { S.look = { x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return }
+  if (e.button === 2 && editable() && (S.view === '3d' || S.view === 'plan') && S.sel?.kind === 'camera') {
+    const c = camById(S.sel.id)
+    if (c && c.projection === 'perspective' && c.floorId === S.project.currentFloorId) {
       e.preventDefault(); e.stopPropagation() // 오른쪽 끌기는 화면 이동 대신 카메라를 돌린다
       const g0 = pointAtHeight(e, c.pos.h)
-      camRight = { id: c.id, start: c, x0: e.clientX, y0: e.clientY, slide: e.shiftKey, pitch: e.altKey && !e.shiftKey, g0, a0: g0 ? Math.atan2(g0.y - c.pos.y, g0.x - c.pos.x) : null, moved: false }
+      S.camRight = { id: c.id, start: c, x0: e.clientX, y0: e.clientY, slide: e.shiftKey, pitch: e.altKey && !e.shiftKey, g0, a0: g0 ? Math.atan2(g0.y - c.pos.y, g0.x - c.pos.x) : null, moved: false }
       activeOrbit().enabled = false
       renderer.domElement.setPointerCapture(e.pointerId)
       return
     }
   }
-  if (!editable() || tool !== 'select' || e.button !== 0 || gizmo.axis !== null || gizmo.dragging) return
+  if (!editable() || S.tool !== 'select' || e.button !== 0 || gizmo.axis !== null || gizmo.dragging) return
   setRay(e)
   const ch = ray.intersectObjects(helpers.children, true).find((h) => h.object.userData.camPick)
   if (ch) {
     const { id, part } = ch.object.userData.camPick as { id: string; part: 'body' | 'target' }
     const c = camById(id)
     if (!c) return
-    if (!(sel?.kind === 'camera' && sel.id === id)) select({ kind: 'camera', id })
-    camDrag = { id, part, start: c, moved: false }
+    if (!(S.sel?.kind === 'camera' && S.sel.id === id)) select({ kind: 'camera', id })
+    S.camDrag = { id, part, start: c, moved: false }
     activeOrbit().enabled = false
     renderer.domElement.setPointerCapture(e.pointerId)
     return
   }
   const ref = pick(e)
   if (ref?.kind === 'furniture') {
-    const f = plan.furniture.find((q) => q.id === ref.id)
+    const f = S.plan.furniture.find((q) => q.id === ref.id)
     const g = groundPoint(e)
     if (!f || !g) return
-    if (sel?.kind !== 'furniture' || sel.id !== f.id) select(ref as NonNullable<Sel>)
+    if (S.sel?.kind !== 'furniture' || S.sel.id !== f.id) select(ref as NonNullable<Sel>)
     if (isLocked(f.id)) { toast('잠긴 가구예요. 오른쪽 속성에서 잠금을 풀면 옮길 수 있어요.'); return }
-    drag = { id: f.id, ox: f.x - g.x, oy: f.y - g.y, moved: false }
+    S.drag = { id: f.id, ox: f.x - g.x, oy: f.y - g.y, moved: false }
     activeOrbit().enabled = false
     renderer.domElement.setPointerCapture(e.pointerId)
   }
 }, { capture: true })
 
 viewEl.addEventListener('pointermove', (e) => {
-  if (view === 'cam') {
-    if (PILOT_ENABLED && look) { pilotLook(e.clientX - look.x, e.clientY - look.y); look = { x: e.clientX, y: e.clientY } }
+  if (S.view === 'cam') {
+    if (PILOT_ENABLED && S.look) { pilotLook(e.clientX - S.look.x, e.clientY - S.look.y); S.look = { x: e.clientX, y: e.clientY } }
     return
   }
-  if (view === 'walk') {
+  if (S.view === 'walk') {
     if (mouseLocked()) {
       // 브라우저가 가끔 보내는 비정상적으로 큰 한 번의 움직임(튐)은 무시한다
       const mx = Math.abs(e.movementX) > 250 ? 0 : e.movementX, my = Math.abs(e.movementY) > 250 ? 0 : e.movementY
-      lookDX += mx; lookDY += my // 프레임마다 나눠서 반영한다(walkStep) — 마우스 이벤트가 고르지 않아도 화면이 부드럽게 돈다
+      S.lookDX += mx; S.lookDY += my // 프레임마다 나눠서 반영한다(walkStep) — 마우스 이벤트가 고르지 않아도 화면이 부드럽게 돈다
       return
     }
-    if (look) {
-      yaw -= (e.clientX - look.x) * 0.005
-      pitch = Math.max(-1.2, Math.min(1.2, pitch - (e.clientY - look.y) * 0.005))
-      look = { x: e.clientX, y: e.clientY }
+    if (S.look) {
+      S.yaw -= (e.clientX - S.look.x) * 0.005
+      S.pitch = Math.max(-1.2, Math.min(1.2, S.pitch - (e.clientY - S.look.y) * 0.005))
+      S.look = { x: e.clientX, y: e.clientY }
       applyLook()
     }
     return
   }
-  if (camRight) {
-    const r = camRight
+  if (S.camRight) {
+    const r = S.camRight
     const dx = e.clientX - r.x0, dy = e.clientY - r.y0
     if (!r.moved && Math.hypot(dx, dy) < 3) return
     r.moved = true
     if (r.slide) {
       const g = pointAtHeight(e, r.start.pos.h)
-      if (g && r.g0) camDraft = slideCamera(r.start, g.x - r.g0.x, g.y - r.g0.y)
-    } else if (r.pitch) camDraft = turnCameraBy(r.start, 0, -dy * 0.004) // Alt: 위아래만
+      if (g && r.g0) S.camDraft = slideCamera(r.start, g.x - r.g0.x, g.y - r.g0.y)
+    } else if (r.pitch) S.camDraft = turnCameraBy(r.start, 0, -dy * 0.004) // Alt: 위아래만
     else {
       // 커서가 카메라 둘레를 돈 각도만큼 시선이 따라간다 — 화면에서 보이는 방향 그대로 (위에서 보든 비스듬히 보든)
       const g = pointAtHeight(e, r.start.pos.h)
-      if (g && r.a0 !== null && Math.hypot(g.x - r.start.pos.x, g.y - r.start.pos.y) > 15) camDraft = turnCameraBy(r.start, angleDelta(r.a0, Math.atan2(g.y - r.start.pos.y, g.x - r.start.pos.x)), 0)
+      if (g && r.a0 !== null && Math.hypot(g.x - r.start.pos.x, g.y - r.start.pos.y) > 15) S.camDraft = turnCameraBy(r.start, angleDelta(r.a0, Math.atan2(g.y - r.start.pos.y, g.x - r.start.pos.x)), 0)
     }
     updateCamHelpers()
     return
   }
-  if (camDrag) {
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) camDrag.moved = true
-    if (!camDrag.moved) return
-    const c = camDrag.start
+  if (S.camDrag) {
+    if (S.down && Math.hypot(e.clientX - S.down.x, e.clientY - S.down.y) > 3) S.camDrag.moved = true
+    if (!S.camDrag.moved) return
+    const c = S.camDrag.start
     const L = Math.hypot(c.pos.x - c.target.x, c.pos.y - c.target.y, c.pos.h - c.target.h)
-    if (camDrag.part === 'target' && c.projection === 'perspective') {
+    if (S.camDrag.part === 'target' && c.projection === 'perspective') {
       // 방향 손잡이를 끌면 카메라가 그쪽을 바라본다(자리·시선 길이·위아래는 그대로)
       const hp = aimHandle(c)
       const g = pointAtHeight(e, hp.h)
-      if (g && Math.hypot(g.x - c.pos.x, g.y - c.pos.y) > 10) { camDraft = aimYaw(c, Math.atan2(g.y - c.pos.y, g.x - c.pos.x)); updateCamHelpers() }
+      if (g && Math.hypot(g.x - c.pos.x, g.y - c.pos.y) > 10) { S.camDraft = aimYaw(c, Math.atan2(g.y - c.pos.y, g.x - c.pos.x)); updateCamHelpers() }
       return
     }
-    const h = camDrag.part === 'target' ? c.target.h : c.projection === 'orthographic' && L > 600 ? c.target.h + ((c.pos.h - c.target.h) / L) * 600 : c.pos.h
+    const h = S.camDrag.part === 'target' ? c.target.h : c.projection === 'orthographic' && L > 600 ? c.target.h + ((c.pos.h - c.target.h) / L) * 600 : c.pos.h
     const g = pointAtHeight(e, h)
     if (!g) return
-    camDraft = draggedCamera(c, camDrag.part, g)
+    S.camDraft = draggedCamera(c, S.camDrag.part, g)
     updateCamHelpers()
     return
   }
-  if (drag) {
-    const g = groundPoint(e), grp = furnGroups.get(drag.id)
+  if (S.drag) {
+    const g = groundPoint(e), grp = furnGroups.get(S.drag.id)
     if (!g || !grp) return
-    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 3) drag.moved = true
-    if (!drag.moved) return
-    grp.position.x = P.snapTo(g.x + drag.ox, MOVE_SNAP)
-    grp.position.z = P.snapTo(g.y + drag.oy, MOVE_SNAP)
+    if (S.down && Math.hypot(e.clientX - S.down.x, e.clientY - S.down.y) > 3) S.drag.moved = true
+    if (!S.drag.moved) return
+    grp.position.x = P.snapTo(g.x + S.drag.ox, MOVE_SNAP)
+    grp.position.z = P.snapTo(g.y + S.drag.oy, MOVE_SNAP)
     return
   }
-  if (tool === 'wall' && editable()) { const g = groundPoint(e); showWallPreview(g && wallSnap(g), e) }
+  if (S.tool === 'wall' && editable()) { const g = groundPoint(e); showWallPreview(g && wallSnap(g), e) }
 })
 
-viewEl.addEventListener('contextmenu', (e) => { if (sel?.kind === 'camera' && (view === '3d' || view === 'plan')) e.preventDefault() })
+viewEl.addEventListener('contextmenu', (e) => { if (S.sel?.kind === 'camera' && (S.view === '3d' || S.view === 'plan')) e.preventDefault() })
 viewEl.addEventListener('pointerup', (e) => {
-  const wasClick = !!down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6
-  down = null; look = null
-  if (view === 'cam') { commitPilot(); return }
-  if (camRight) {
-    const r = camRight, draft = camDraft
-    camRight = null; camDraft = null
-    activeOrbit().enabled = view !== 'walk'
-    if (r.moved && draft) { commitProject(PR.upsertCamera(project, draft)); toast(r.slide ? '카메라를 옮겼어요.' : '카메라를 돌렸어요.') } else updateCamHelpers()
+  const wasClick = !!S.down && Math.hypot(e.clientX - S.down.x, e.clientY - S.down.y) < 6
+  S.down = null; S.look = null
+  if (S.view === 'cam') { commitPilot(); return }
+  if (S.camRight) {
+    const r = S.camRight, draft = S.camDraft
+    S.camRight = null; S.camDraft = null
+    activeOrbit().enabled = S.view !== 'walk'
+    if (r.moved && draft) { commitProject(PR.upsertCamera(S.project, draft)); toast(r.slide ? '카메라를 옮겼어요.' : '카메라를 돌렸어요.') } else updateCamHelpers()
     return
   }
-  if (camDrag) {
-    const d = camDrag
-    camDrag = null
-    activeOrbit().enabled = view !== 'walk'
-    const draft = camDraft
-    camDraft = null
+  if (S.camDrag) {
+    const d = S.camDrag
+    S.camDrag = null
+    activeOrbit().enabled = S.view !== 'walk'
+    const draft = S.camDraft
+    S.camDraft = null
     if (d.moved && draft) {
       // 직교 카메라를 돌렸으면 바뀐 방향에서 집이 꽉 차게 찍는 범위를 다시 맞춘다
-      const fl = project.floors.find((f) => f.id === draft.floorId)
+      const fl = S.project.floors.find((f) => f.id === draft.floorId)
       const fixed = draft.projection === 'orthographic' && d.part === 'body' && fl ? { ...draft, orthoSpan: fitOrthoSpan(draft, P.planBounds(fl.plan)) } : draft
-      commitProject(PR.upsertCamera(project, fixed))
+      commitProject(PR.upsertCamera(S.project, fixed))
       toast(d.part === 'body' ? '카메라 자리를 옮겼어요.' : '카메라가 보는 곳을 바꿨어요.')
     }
     else updateCamHelpers()
     return
   }
-  if (drag) {
-    const d = drag
-    drag = null
-    activeOrbit().enabled = view !== 'walk'
+  if (S.drag) {
+    const d = S.drag
+    S.drag = null
+    activeOrbit().enabled = S.view !== 'walk'
     const grp = furnGroups.get(d.id)
-    if (d.moved && grp) commit(P.updateFurniture(plan, d.id, { x: Math.round(grp.position.x), y: Math.round(grp.position.z) }))
+    if (d.moved && grp) commit(P.updateFurniture(S.plan, d.id, { x: Math.round(grp.position.x), y: Math.round(grp.position.z) }))
     return
   }
-  if (!wasClick || e.target !== renderer.domElement || !editable() || view === 'walk' || gizmo.dragging) return
+  if (!wasClick || e.target !== renderer.domElement || !editable() || S.view === 'walk' || gizmo.dragging) return
   onClick(e)
 })
 
 function onClick(e: PointerEvent) {
-  if (tool === 'wall') {
+  if (S.tool === 'wall') {
     const g = groundPoint(e)
     if (!g) return
     const p = wallSnap(g)
-    if (!wallStart) { wallStart = p; showWallPreview(p, e); renderHint(); return }
-    if (P.dist(wallStart, p) < P.MIN_WALL) { endWall(); return }
-    const next = P.addWall(plan, wallStart, p)
+    if (!S.wallStart) { S.wallStart = p; showWallPreview(p, e); renderHint(); return }
+    if (P.dist(S.wallStart, p) < P.MIN_WALL) { endWall(); return }
+    const next = P.addWall(S.plan, S.wallStart, p)
     commit(next)
-    const closed = plan.walls.some((w) => w !== next.walls[next.walls.length - 1] && (P.dist(w.a, p) < 1 || P.dist(w.b, p) < 1))
-    wallStart = closed ? null : p
+    const closed = S.plan.walls.some((w) => w !== next.walls[next.walls.length - 1] && (P.dist(w.a, p) < 1 || P.dist(w.b, p) < 1))
+    S.wallStart = closed ? null : p
     if (closed) { toast('벽이 이어졌어요.'); showWallPreview(null) }
     renderHint()
     return
   }
-  if (tool === 'door' || tool === 'window') {
+  if (S.tool === 'door' || S.tool === 'window') {
     const g = groundPoint(e)
     if (!g) return
-    const near = P.nearestWall(plan, g, 60)
+    const near = P.nearestWall(S.plan, g, 60)
     if (!near) { toast('벽 가까이를 눌러주세요.'); return }
-    const next = P.addOpening(plan, near.wall.id, near.t, tool)
-    if (next === plan) { toast('다른 문·창문과 겹쳐서 넣을 수 없어요.'); return }
+    const next = P.addOpening(S.plan, near.wall.id, near.t, S.tool)
+    if (next === S.plan) { toast('다른 문·창문과 겹쳐서 넣을 수 없어요.'); return }
     commit(next)
     select({ kind: 'opening', id: next.openings[next.openings.length - 1].id })
     return
@@ -756,26 +727,26 @@ function onClick(e: PointerEvent) {
   const ref = pick(e)
   select(ref && ref.kind !== 'floor' ? (ref as NonNullable<Sel>) : null)
 }
-function endWall() { wallStart = null; showWallPreview(null); renderHint() }
+function endWall() { S.wallStart = null; showWallPreview(null); renderHint() }
 function setTool(t: Tool) {
-  tool = t
+  S.tool = t
   if (t !== 'wall') endWall()
   if (t !== 'select') select(null)
   renderHint()
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
 }
 function renderHint() {
-  if (view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · P 프레임 표시 · Shift 빨리'); return }
-  if (view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
-  if (view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
-  if (stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
+  if (S.view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · P 프레임 표시 · Shift 빨리'); return }
+  if (S.view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
+  if (S.view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
+  if (S.stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const hints: Record<Tool, string> = {
-    select: sel?.kind === 'camera' && camById(sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
-    wall: wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
+    select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
+    wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
   }
-  hintEl.textContent = hints[tool]
+  hintEl.textContent = hints[S.tool]
 }
 
 /* ───── 걷기 ───── */
@@ -796,15 +767,15 @@ function walkStep(dt: number) {
   if (keys.has('s') || padHeld.has('b')) f -= 1
   if (keys.has('d') || padHeld.has('r')) s += 1
   if (keys.has('a') || padHeld.has('l')) s -= 1
-  if (keys.has('q') || keys.has('arrowleft')) yaw += dt * 1.8
-  if (keys.has('e') || keys.has('arrowright')) yaw -= dt * 1.8
-  if (keys.has('arrowup')) pitch = Math.min(1.2, pitch + dt * 1.2)
-  if (keys.has('arrowdown')) pitch = Math.max(-1.2, pitch - dt * 1.2)
+  if (keys.has('q') || keys.has('arrowleft')) S.yaw += dt * 1.8
+  if (keys.has('e') || keys.has('arrowright')) S.yaw -= dt * 1.8
+  if (keys.has('arrowup')) S.pitch = Math.min(1.2, S.pitch + dt * 1.2)
+  if (keys.has('arrowdown')) S.pitch = Math.max(-1.2, S.pitch - dt * 1.2)
   applyLook()
   if (!f && !s) return
-  if (seated) standUp()
+  if (S.seated) standUp()
   // 걷기 속도 초속 2.2m (예전 1.5m는 느렸다). Shift를 누르고 있으면 두 배로 달린다
-  const speed = WALK_SPEED * (keys.has('shift') ? 2 : 1) * (floorH !== 0 ? 0.55 : 1) * dt, fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+  const speed = WALK_SPEED * (keys.has('shift') ? 2 : 1) * (S.floorH !== 0 ? 0.55 : 1) * dt, fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw)
   const dx = (fx * f - fz * s) * speed, dz = (fz * f + fx * s) * speed
   const p = persp.position
   if (!blocked(p.x + dx, p.z) && canStep(p.x + dx, p.z)) p.x += dx
@@ -830,32 +801,30 @@ function toggleFullscreen() {
 function leaveImmersive() {
   if (mouseLocked()) document.exitPointerLock()
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
-  if (seated) standUp()
+  if (S.seated) standUp()
 }
 fsEl.addEventListener('click', toggleFullscreen)
 $('rs-cammgr')?.addEventListener('click', () => openCamManager(camMgrCtx))
 $('rs-previewon')?.addEventListener('change', (e) => setPreview((e.target as HTMLInputElement).checked, false))
 $('rs-preview-x').addEventListener('click', () => setPreview(false))
 $('rs-camicons')?.addEventListener('change', (e) => setCamIcons((e.target as HTMLInputElement).checked))
-document.addEventListener('pointerlockchange', () => { lookDX = 0; lookDY = 0; if (view === 'walk') renderHint() })
+document.addEventListener('pointerlockchange', () => { S.lookDX = 0; S.lookDY = 0; if (S.view === 'walk') renderHint() })
 document.addEventListener('fullscreenchange', () => { fsEl.textContent = document.fullscreenElement ? '전체화면 끝내기 (G)' : '전체화면 (G)' })
 
 // 앉기·눕기: 서 있던 자리와 시선을 기억해 두고, 걷는 키를 누르면 그 자리로 일어난다
-let lookDX = 0, lookDY = 0 // 아직 반영하지 않은 마우스 움직임(픽셀)
 const LOOK_SENS = 0.0022, LOOK_TAU = 0.025 // 감도(라디안/픽셀), 부드럽게 따라가는 시간(초)
 function applyMouseLook(dt: number) {
-  if (!lookDX && !lookDY) return
+  if (!S.lookDX && !S.lookDY) return
   const k = 1 - Math.exp(-dt / LOOK_TAU)
-  const dx = Math.abs(lookDX) < 0.05 ? lookDX : lookDX * k, dy = Math.abs(lookDY) < 0.05 ? lookDY : lookDY * k
-  lookDX -= dx; lookDY -= dy
-  yaw -= dx * LOOK_SENS
-  pitch = Math.max(-1.2, Math.min(1.2, pitch - dy * LOOK_SENS))
+  const dx = Math.abs(S.lookDX) < 0.05 ? S.lookDX : S.lookDX * k, dy = Math.abs(S.lookDY) < 0.05 ? S.lookDY : S.lookDY * k
+  S.lookDX -= dx; S.lookDY -= dy
+  S.yaw -= dx * LOOK_SENS
+  S.pitch = Math.max(-1.2, Math.min(1.2, S.pitch - dy * LOOK_SENS))
 }
-let seated: { x: number; z: number; yaw: number; pitch: number; eye: number } | null = null
 function standUp() {
-  if (!seated) return
-  persp.position.x = seated.x; persp.position.z = seated.z
-  yaw = seated.yaw; pitch = seated.pitch; seated = null
+  if (!S.seated) return
+  persp.position.x = S.seated.x; persp.position.z = S.seated.z
+  S.yaw = S.seated.yaw; S.pitch = S.seated.pitch; S.seated = null
   applyLook()
 }
 const SEAT: Record<string, { top: number; lie?: boolean }> = { chair: { top: 45 }, stool: { top: 72 }, ottoman: { top: 45 }, sofa: { top: 42 }, bed: { top: 52, lie: true } }
@@ -867,7 +836,7 @@ function aimedFurniture() {
   const hit = aim.intersectObjects(world.children, true).find((h) => (h.object as THREE.Mesh).isMesh && (h.object.userData.ref as Ref | undefined))
   const ref = hit?.object.userData.ref as Ref | undefined
   if (!hit || ref?.kind !== 'furniture') return null
-  const f = plan.furniture.find((q) => q.id === ref.id)
+  const f = S.plan.furniture.find((q) => q.id === ref.id)
   const g = furnGroups.get(ref.id)
   return f && g ? { f, g } : null
 }
@@ -901,9 +870,9 @@ function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action | null 
   }
   const seat = SEAT[f.type]
   if (seat) {
-    if (seated) return { label: '일어나기', run: standUp }
+    if (S.seated) return { label: '일어나기', run: standUp }
     return { label: seat.lie ? '눕기' : '앉기', run: () => {
-      if (floorH !== 0) return
+      if (S.floorH !== 0) return
       const p = persp.position, a = THREE.MathUtils.degToRad(f.rot), c = Math.cos(a), s = Math.sin(a)
       const dx = p.x - f.x, dz = p.z - f.y
       let lx = c * dx + s * dz
@@ -911,30 +880,29 @@ function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action | null 
       lx = Math.max(-lim, Math.min(lim, lx))
       const lz = seat.lie ? -f.d * 0.2 : f.type === 'sofa' ? 5 : 0
       const top = seat.top * (f.h / (furnitureTypeV2(f.type)?.h ?? f.h))
-      seated = { x: p.x, z: p.z, yaw, pitch, eye: top + (seat.lie ? 28 : 72) }
+      S.seated = { x: p.x, z: p.z, yaw: S.yaw, pitch: S.pitch, eye: top + (seat.lie ? 28 : 72) }
       p.x = f.x + c * lx - s * lz; p.z = f.y + s * lx + c * lz
-      yaw = Math.PI - a; pitch = seat.lie ? 1.0 : -0.05
+      S.yaw = Math.PI - a; S.pitch = seat.lie ? 1.0 : -0.05
       applyLook()
     } }
   }
   return null
 }
 function interact() {
-  if (view !== 'walk') return
-  if (seated) { standUp(); return }
+  if (S.view !== 'walk') return
+  if (S.seated) { standUp(); return }
   const t = aimedFurniture()
   const act = t && actionFor(t.f, t.g)
-  if (act) { act.run(); lastAim = '' }
+  if (act) { act.run(); S.lastAim = '' }
 }
-let lastAim = '', aimTick = 0
 function updateAim() {
-  if (view !== 'walk' || coarse) return
-  if (++aimTick % 5) return
-  const t = seated ? null : aimedFurniture()
-  const act = seated ? { label: '일어나기', run: standUp } : t && actionFor(t.f, t.g)
-  const txt = seated ? '[F] 일어나기' : t ? `${furnitureTypeV2(t.f.type)?.name ?? t.f.type}${act ? ` · [F] ${act.label}` : ''}` : ''
-  if (txt === lastAim) return
-  lastAim = txt
+  if (S.view !== 'walk' || coarse) return
+  if (++S.aimTick % 5) return
+  const t = S.seated ? null : aimedFurniture()
+  const act = S.seated ? { label: '일어나기', run: standUp } : t && actionFor(t.f, t.g)
+  const txt = S.seated ? '[F] 일어나기' : t ? `${furnitureTypeV2(t.f.type)?.name ?? t.f.type}${act ? ` · [F] ${act.label}` : ''}` : ''
+  if (txt === S.lastAim) return
+  S.lastAim = txt
   targetEl.textContent = txt
   targetEl.hidden = !txt
 }
@@ -944,11 +912,10 @@ function updateAim() {
 // 머리가 벽 위로 나오거나 바닥 밑으로 들어가므로 중간에서 넘어간다.
 //  - 올라가면: 위층 "내려가는 계단" 앞에 그 계단을 등지고 선다 (방금 그 계단으로 올라온 것처럼)
 //  - 내려가면: 아래층 "오르는 계단" 앞에 그 계단을 등지고 선다 (방금 그 계단으로 내려온 것처럼)
-let floorH = 0, arriveFade = 0
 const STAIR_SWITCH = 95
-const stairOf = (pl: typeof plan, type = 'stairs') => pl.furniture.find((f) => f.type === type)
+const stairOf = (pl: typeof S.plan, type = 'stairs') => pl.furniture.find((f) => f.type === type)
 function groundAt(x: number, z: number): number {
-  for (const f of plan.furniture) {
+  for (const f of S.plan.furniture) {
     if (f.type !== 'stairs' && f.type !== 'stairsdown') continue
     const a = THREE.MathUtils.degToRad(f.rot), c = Math.cos(a), sn = Math.sin(a), dx = x - f.x, dy = z - f.y
     const lx = c * dx + sn * dy, lz = -sn * dx + c * dy // 계단 기준: 앞(+z)이 바닥 높이, 뒤(-z)로 갈수록 오르거나 내려간다
@@ -956,50 +923,50 @@ function groundAt(x: number, z: number): number {
   }
   return 0
 }
-const floorAt = (d: number) => project.floors[project.floors.findIndex((f) => f.id === project.currentFloorId) + d]?.id
+const floorAt = (d: number) => S.project.floors[S.project.floors.findIndex((f) => f.id === S.project.currentFloorId) + d]?.id
 // 옆에서 계단 중간으로 올라타거나 구멍으로 떨어지기 막기. 위층·아래층이 없으면 넘어갈 높이 앞에서 멈춘다
 function canStep(x: number, z: number) {
   const g = groundAt(x, z)
-  if (Math.abs(g - floorH) > 30) return false
+  if (Math.abs(g - S.floorH) > 30) return false
   if (g >= STAIR_SWITCH && !floorAt(1)) return false
   if (g <= -STAIR_SWITCH && !floorAt(-1)) return false
   return true
 }
 // 이 층 계단 바로 앞(70cm)에 계단을 등지고 선다. 그 계단이 없으면 오르는 계단, 그것도 없으면 현관
 function placeAtStairs(type = 'stairs') {
-  const f = stairOf(plan, type) ?? stairOf(plan)
-  floorH = 0
+  const f = stairOf(S.plan, type) ?? stairOf(S.plan)
+  S.floorH = 0
   if (f) {
     const a = THREE.MathUtils.degToRad(f.rot), c = Math.cos(a), sn = Math.sin(a), lz = 133 + 70
     const x = f.x - sn * lz, z = f.y + c * lz
-    if (!blocked(x, z)) { persp.position.set(x, EYE, z); yaw = arrivalYaw(wallSolids, x, z, Math.atan2(sn, -c)); pitch = -0.08; applyLook(); return }
+    if (!blocked(x, z)) { persp.position.set(x, EYE, z); S.yaw = arrivalYaw(S.wallSolids, x, z, Math.atan2(sn, -c)); S.pitch = -0.08; applyLook(); return }
   }
-  const start = walkStart(plan)
+  const start = walkStart(S.plan)
   persp.position.set(start.x, EYE, start.y)
-  yaw = arrivalYaw(wallSolids, start.x, start.y, Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))); pitch = -0.08; applyLook()
+  S.yaw = arrivalYaw(S.wallSolids, start.x, start.y, Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))); S.pitch = -0.08; applyLook()
 }
 function stairStep(dt: number) {
   const p = persp.position
-  floorH = groundAt(p.x, p.z)
-  p.y += ((seated ? seated.eye : EYE) + floorH - p.y) * Math.min(1, dt * 12)
+  S.floorH = groundAt(p.x, p.z)
+  p.y += ((S.seated ? S.seated.eye : EYE) + S.floorH - p.y) * Math.min(1, dt * 12)
   const up = floorAt(1), down = floorAt(-1)
-  if (up && floorH >= STAIR_SWITCH) { switchFloor(up); placeAtStairs('stairsdown'); arriveFade = 1 }
-  else if (down && floorH <= -STAIR_SWITCH) { switchFloor(down); placeAtStairs('stairs'); arriveFade = 1 }
-  arriveFade = Math.max(0, arriveFade - dt * 2.2)
+  if (up && S.floorH >= STAIR_SWITCH) { switchFloor(up); placeAtStairs('stairsdown'); S.arriveFade = 1 }
+  else if (down && S.floorH <= -STAIR_SWITCH) { switchFloor(down); placeAtStairs('stairs'); S.arriveFade = 1 }
+  S.arriveFade = Math.max(0, S.arriveFade - dt * 2.2)
   const near = (h: number) => Math.max(0, Math.min(1, (h - 35) / (STAIR_SWITCH - 35)))
-  const climb = Math.max(up ? near(floorH) : 0, down ? near(-floorH) : 0)
-  fadeEl.style.opacity = String(Math.max(climb, arriveFade) * 0.9)
+  const climb = Math.max(up ? near(S.floorH) : 0, down ? near(-S.floorH) : 0)
+  fadeEl.style.opacity = String(Math.max(climb, S.arriveFade) * 0.9)
 }
 
 // 걷기 모드: 문에서 1.3m 안이면 열고, 멀어지면 닫는다. 내가 있는 반대쪽으로 열린다. 다른 보기에서는 닫혀 있다
 function updateDoors(dt: number): boolean {
   const p = persp.position
   let moved = false
-  for (const d of doorLeaves) {
-    const near = view === 'walk' && Math.hypot(p.x - d.cx, p.z - d.cz) < DOOR_OPEN_DIST
+  for (const d of S.doorLeaves) {
+    const near = S.view === 'walk' && Math.hypot(p.x - d.cx, p.z - d.cz) < DOOR_OPEN_DIST
     if (near && d.open < 0.02) d.swing = (p.x - d.cx) * d.nx + (p.z - d.cz) * d.nz >= 0 ? 1 : -1 // 열리기 시작할 때 방향을 정한다
     const target = near ? 1 : 0
-    const step = view === 'walk' ? dt * 2.2 : 1 // 걷기가 아니면 바로 닫는다
+    const step = S.view === 'walk' ? dt * 2.2 : 1 // 걷기가 아니면 바로 닫는다
     const before = d.open
     d.open += Math.max(-step, Math.min(step, target - d.open))
     if (d.open !== before) moved = true
@@ -1010,7 +977,7 @@ function updateDoors(dt: number): boolean {
 }
 
 /* ───── 패널 ───── */
-const wallNo = (id: string) => plan.walls.findIndex((w) => w.id === id) + 1
+const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
 
 {
   const cats: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
@@ -1019,36 +986,36 @@ const wallNo = (id: string) => plan.walls.findIndex((w) => w.id === id) + 1
 }
 
 function renderFloors() {
-  const tabs = project.floors.map((f) => `<button data-floor="${f.id}" aria-pressed="${!stack && f.id === project.currentFloorId}">${esc(f.name)}</button>`).join('')
-  $('rs-floors').innerHTML = tabs + `<span class="sep"></span><button data-act="addfloor" title="층 추가">+</button><button data-act="stack" aria-pressed="${stack}" title="모든 층 쌓아 보기">쌓아 보기</button>`
-  const n = project.floors.length
-  $('rs-floorlist').innerHTML = [...project.floors].reverse().map((f) => {
-    const i = project.floors.indexOf(f)
-    return `<li><button data-floor="${f.id}" aria-current="${f.id === project.currentFloorId}" title="바닥 높이 ${PR.floorElevation(project, f.id)}cm">${esc(f.name)}<span>가구 ${f.plan.furniture.length}</span></button>` +
+  const tabs = S.project.floors.map((f) => `<button data-floor="${f.id}" aria-pressed="${!S.stack && f.id === S.project.currentFloorId}">${esc(f.name)}</button>`).join('')
+  $('rs-floors').innerHTML = tabs + `<span class="sep"></span><button data-act="addfloor" title="층 추가">+</button><button data-act="stack" aria-pressed="${S.stack}" title="모든 층 쌓아 보기">쌓아 보기</button>`
+  const n = S.project.floors.length
+  $('rs-floorlist').innerHTML = [...S.project.floors].reverse().map((f) => {
+    const i = S.project.floors.indexOf(f)
+    return `<li><button data-floor="${f.id}" aria-current="${f.id === S.project.currentFloorId}" title="바닥 높이 ${PR.floorElevation(S.project, f.id)}cm">${esc(f.name)}<span>가구 ${f.plan.furniture.length}</span></button>` +
       `<button class="mini" data-floorup="${f.id}" ${i === n - 1 ? 'disabled' : ''} title="위로">↑</button><button class="mini" data-floordown="${f.id}" ${i === 0 ? 'disabled' : ''} title="아래로">↓</button>` +
       `<button class="mini" data-floordup="${f.id}" title="복제">⧉</button><button class="mini" data-floordel="${f.id}" ${n <= 1 ? 'disabled' : ''} title="삭제">✕</button></li>`
   }).join('')
 }
 function renderCams() {
   if (!CAMERA_ENABLED) return
-  const cur = (id: string) => String(sel?.kind === 'camera' && sel.id === id)
-  $('rs-camlist').innerHTML = project.cameras.length
-    ? project.cameras.map((c) => `<li><button data-pick="camera:${c.id}" aria-current="${cur(c.id)}">${esc(c.name)}<span class="tag">${floorName(c.floorId)} · ${PRESETS[c.preset].label}</span></button></li>`).join('')
+  const cur = (id: string) => String(S.sel?.kind === 'camera' && S.sel.id === id)
+  $('rs-camlist').innerHTML = S.project.cameras.length
+    ? S.project.cameras.map((c) => `<li><button data-pick="camera:${c.id}" aria-current="${cur(c.id)}">${esc(c.name)}<span class="tag">${floorName(c.floorId)} · ${PRESETS[c.preset].label}</span></button></li>`).join('')
     : '<li class="rs-note">위 버튼으로 촬영용 카메라를 만들어요.</li>'
 }
 function renderTree() {
-  const cur = (k: string, id: string) => (sel?.kind === k && sel.id === id ? 'true' : 'false')
-  const furn = (plan.furniture as FurnitureV2[]).map((f) => `<li><button data-pick="furniture:${f.id}" aria-current="${cur('furniture', f.id)}" class="${isVisible(f) ? '' : 'dim'}">${esc(fname(f))}${f.locked ? ' 🔒' : ''}<span>${isVisible(f) ? `${f.w}×${f.d}` : '숨김'}</span></button></li>`).join('')
-  const walls = plan.walls.map((w, i) => `<li><button data-pick="wall:${w.id}" aria-current="${cur('wall', w.id)}">벽 ${i + 1}<span>${Math.round(P.wallLength(w))} cm</span></button></li>`).join('')
-  const ops = plan.openings.map((o) => `<li><button data-pick="opening:${o.id}" aria-current="${cur('opening', o.id)}">${o.kind === 'door' ? '문' : '창문'} · 벽 ${wallNo(o.wallId)}<span>${o.width} cm</span></button></li>`).join('')
-  $('rs-tree').innerHTML = `<li class="grp">가구 ${plan.furniture.length}</li>${furn || '<li class="rs-note">가구 넣기에서 골라 넣어요.</li>'}<li class="grp">벽 ${plan.walls.length}</li>${walls}<li class="grp">문 · 창문 ${plan.openings.length}</li>${ops}`
+  const cur = (k: string, id: string) => (S.sel?.kind === k && S.sel.id === id ? 'true' : 'false')
+  const furn = (S.plan.furniture as FurnitureV2[]).map((f) => `<li><button data-pick="furniture:${f.id}" aria-current="${cur('furniture', f.id)}" class="${isVisible(f) ? '' : 'dim'}">${esc(fname(f))}${f.locked ? ' 🔒' : ''}<span>${isVisible(f) ? `${f.w}×${f.d}` : '숨김'}</span></button></li>`).join('')
+  const walls = S.plan.walls.map((w, i) => `<li><button data-pick="wall:${w.id}" aria-current="${cur('wall', w.id)}">벽 ${i + 1}<span>${Math.round(P.wallLength(w))} cm</span></button></li>`).join('')
+  const ops = S.plan.openings.map((o) => `<li><button data-pick="opening:${o.id}" aria-current="${cur('opening', o.id)}">${o.kind === 'door' ? '문' : '창문'} · 벽 ${wallNo(o.wallId)}<span>${o.width} cm</span></button></li>`).join('')
+  $('rs-tree').innerHTML = `<li class="grp">가구 ${S.plan.furniture.length}</li>${furn || '<li class="rs-note">가구 넣기에서 골라 넣어요.</li>'}<li class="grp">벽 ${S.plan.walls.length}</li>${walls}<li class="grp">문 · 창문 ${S.plan.openings.length}</li>${ops}`
 }
 
 
 function renderInspector() {
   const el = $('rs-right')
-  const cur = sel && findSel(sel)
-  if (sel?.kind === 'camera' && cur) {
+  const cur = S.sel && findSel(S.sel)
+  if (S.sel?.kind === 'camera' && cur) {
     const c = cur as VCamera
     el.innerHTML = `<section class="rs-sec">
       <h2>카메라</h2><p class="rs-title">${esc(c.name)}</p><p class="rs-sub">${PRESETS[c.preset].label} · ${floorName(c.floorId)} · 단위 cm</p>
@@ -1064,8 +1031,8 @@ function renderInspector() {
       </div>
       <p class="rs-note">3D·평면 화면에서 <b>카메라 몸통</b>을 끌면 자리가, <b>동그란 점</b>(카메라 앞)을 끌면 보는 곳이 바뀌어요.</p>
       <div class="rs-row">
-        <button class="rs-btn primary" data-act="camlook">카메라로 보기</button><button class="rs-btn" data-act="campreview">${previewOn ? '미리보기 끄기' : '미리보기 켜기'}</button>
-        <button class="rs-btn" data-act="camgrab" ${view === 'cam' ? 'disabled title="3D·평면·걷기 보기에서 쓸 수 있어요"' : ''}>현재 시점으로 덮어쓰기</button>
+        <button class="rs-btn primary" data-act="camlook">카메라로 보기</button><button class="rs-btn" data-act="campreview">${S.previewOn ? '미리보기 끄기' : '미리보기 켜기'}</button>
+        <button class="rs-btn" data-act="camgrab" ${S.view === 'cam' ? 'disabled title="3D·평면·걷기 보기에서 쓸 수 있어요"' : ''}>현재 시점으로 덮어쓰기</button>
         <button class="rs-btn" data-act="camfit">방에 다시 맞추기</button>
       </div>
     </section>
@@ -1078,7 +1045,7 @@ function renderInspector() {
       </div>
       <div class="rs-row"><button class="rs-btn primary" data-act="camexport">이미지 만들기</button><button class="rs-btn danger" data-act="del">카메라 삭제</button></div>
     </section>`
-  } else if (sel?.kind === 'furniture' && cur) {
+  } else if (S.sel?.kind === 'furniture' && cur) {
     const f = cur as FurnitureV2
     const t = furnitureTypeV2(f.type)
     el.innerHTML = `<section class="rs-sec">
@@ -1096,13 +1063,13 @@ function renderInspector() {
         <button class="rs-btn" data-act="sprite">스프라이트</button>
         <button class="rs-btn danger" data-act="del" ${f.locked ? 'disabled' : ''}>삭제</button>
       </div></section>`
-  } else if (sel?.kind === 'wall' && cur) {
+  } else if (S.sel?.kind === 'wall' && cur) {
     const w = cur as Wall
     el.innerHTML = `<section class="rs-sec">
-      <h2>속성</h2><p class="rs-title">벽 ${wallNo(w.id)}</p><p class="rs-sub">${floorName(project.currentFloorId)} · 단위 cm</p>
+      <h2>속성</h2><p class="rs-title">벽 ${wallNo(w.id)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 단위 cm</p>
       <div class="rs-fields">${num('w-len', '길이', P.wallLength(w), 'min="20" step="10"')}${num('w-h', '높이', w.height, 'min="50" step="10"')}${num('w-t', '두께', w.thickness, 'min="2" step="1"')}</div>
       <div class="rs-row"><button class="rs-btn" data-act="adddoor">문 넣기</button><button class="rs-btn" data-act="addwin">창문 넣기</button><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
-  } else if (sel?.kind === 'opening' && cur) {
+  } else if (S.sel?.kind === 'opening' && cur) {
     const o = cur as Opening
     el.innerHTML = `<section class="rs-sec">
       <h2>속성</h2><p class="rs-title">${o.kind === 'door' ? '문' : '창문'}</p><p class="rs-sub">벽 ${wallNo(o.wallId)} · 단위 cm</p>
@@ -1110,21 +1077,21 @@ function renderInspector() {
         <div class="rs-field wide"><label for="o-t">벽 위 위치</label><input type="range" id="o-t" min="0" max="1" step="0.01" value="${o.t}" /></div></div>
       <div class="rs-row"><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
   } else {
-    const b = P.planBounds(plan)
+    const b = P.planBounds(S.plan)
     const m2 = ((b.x1 - b.x0) * (b.y1 - b.y0)) / 10000
-    const fl = PR.currentFloor(project)
+    const fl = PR.currentFloor(S.project)
     el.innerHTML = `<section class="rs-sec">
       <h2>프로젝트</h2>
       <div class="rs-fields">
-        <div class="rs-field wide"><label for="pj-name">프로젝트 이름</label><input type="text" id="pj-name" value="${esc(project.name)}" /></div>
+        <div class="rs-field wide"><label for="pj-name">프로젝트 이름</label><input type="text" id="pj-name" value="${esc(S.project.name)}" /></div>
         <div class="rs-field"><label for="fl-name">이 층 이름</label><input type="text" id="fl-name" value="${esc(fl.name)}" /></div>
-        ${num('pj-gap', '층 간격 (cm)', project.floorGap, 'min="200" step="10"')}
-        <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${plan.floorColor}" /></div>
-        <div class="rs-field"><label for="p-wall">벽색</label><input type="color" id="p-wall" value="${plan.wallColor}" /></div>
+        ${num('pj-gap', '층 간격 (cm)', S.project.floorGap, 'min="200" step="10"')}
+        <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
+        <div class="rs-field"><label for="p-wall">벽색</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
       </div>
       <div class="rs-stat"><span>이 층 바깥 크기</span><b>${((b.x1 - b.x0) / 100).toFixed(1)} × ${((b.y1 - b.y0) / 100).toFixed(1)} m</b></div>
       <div class="rs-stat"><span>이 층 넓이 (대략)</span><b>${m2.toFixed(1)} m² · ${(m2 / 3.3058).toFixed(1)}평</b></div>
-      <div class="rs-stat"><span>${CAMERA_ENABLED ? '층 · 카메라' : '층'}</span><b>${project.floors.length}개${CAMERA_ENABLED ? ` · ${project.cameras.length}개` : ''}</b></div>
+      <div class="rs-stat"><span>${CAMERA_ENABLED ? '층 · 카메라' : '층'}</span><b>${S.project.floors.length}개${CAMERA_ENABLED ? ` · ${S.project.cameras.length}개` : ''}</b></div>
     </section>
     <section class="rs-sec">
       <h2>v2 시제품에서 해볼 것</h2>
@@ -1141,23 +1108,23 @@ function renderPanels() {
   renderInspector()
   ;($('rs-undo') as HTMLButtonElement).disabled = !hist.canUndo()
   ;($('rs-redo') as HTMLButtonElement).disabled = !hist.canRedo()
-  root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)))
-  viewEl.querySelectorAll<HTMLButtonElement>('[data-gizmo]').forEach((b) => b.setAttribute('aria-pressed', String(gizmoOn && b.dataset.gizmo === gizmoMode)))
-  ;($('rs-tools') as HTMLElement).hidden = !editable() || view === 'walk'
-  $('rs-floors').hidden = view === 'cam' // 카메라로 보는 동안은 층 탭을 숨겨 버튼과 겹치지 않게
+  root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)))
+  viewEl.querySelectorAll<HTMLButtonElement>('[data-gizmo]').forEach((b) => b.setAttribute('aria-pressed', String(S.gizmoOn && b.dataset.gizmo === S.gizmoMode)))
+  ;($('rs-tools') as HTMLElement).hidden = !editable() || S.view === 'walk'
+  $('rs-floors').hidden = S.view === 'cam' // 카메라로 보는 동안은 층 탭을 숨겨 버튼과 겹치지 않게
   const sh = $('rs-shutter')
-  sh.dataset.mode = view
-  sh.hidden = stack || !CAMERA_ENABLED || !SHUTTER_ENABLED
+  sh.dataset.mode = S.view
+  sh.hidden = S.stack || !CAMERA_ENABLED || !SHUTTER_ENABLED
   renderHint()
 }
 
 /* ───── 동작 ───── */
 function addFurniture(type: string) {
   const t = furnitureTypeV2(type)
-  if (!t || stack) return
-  const b = P.planBounds(plan), n = plan.furniture.length
+  if (!t || S.stack) return
+  const b = P.planBounds(S.plan), n = S.plan.furniture.length
   const x = P.snapTo((b.x0 + b.x1) / 2 + ((n % 3) - 1) * 30, MOVE_SNAP), y = P.snapTo((b.y0 + b.y1) / 2 + (n % 2 ? 30 : -30), MOVE_SNAP)
-  const next = P.addFurniture(plan, type, x, y, t)
+  const next = P.addFurniture(S.plan, type, x, y, t)
   setTool('select')
   commit(next)
   select({ kind: 'furniture', id: next.furniture[next.furniture.length - 1].id })
@@ -1165,19 +1132,19 @@ function addFurniture(type: string) {
 }
 
 function newCamera(kind: Preset | 'current') {
-  const id = P.nextId('cam', project.cameras.map((c) => c.id))
-  const n = project.cameras.length + 1
-  const room = P.planBounds(plan)
+  const id = P.nextId('cam', S.project.cameras.map((c) => c.id))
+  const n = S.project.cameras.length + 1
+  const room = P.planBounds(S.plan)
   let cam: VCamera
   if (kind === 'current') {
-    const preset: Preset = view === 'plan' ? 'top' : view === 'walk' ? 'fps' : 'interior'
-    cam = makeCamera(preset, id, `카메라 ${n}`, project.currentFloorId, room, '16:9')
+    const preset: Preset = S.view === 'plan' ? 'top' : S.view === 'walk' ? 'fps' : 'interior'
+    cam = makeCamera(preset, id, `카메라 ${n}`, S.project.currentFloorId, room, '16:9')
     grabCurrentView(cam)
   } else {
-    cam = makeCamera(kind, id, `${PRESETS[kind].label} ${n}`, project.currentFloorId, room, '16:9', 250, walkStart(plan))
+    cam = makeCamera(kind, id, `${PRESETS[kind].label} ${n}`, S.project.currentFloorId, room, '16:9', 250, walkStart(S.plan))
   }
-  const next = PR.upsertCamera(project, cam)
-  if (next === project) { toast('카메라는 50개까지 만들 수 있어요.'); return }
+  const next = PR.upsertCamera(S.project, cam)
+  if (next === S.project) { toast('카메라는 50개까지 만들 수 있어요.'); return }
   commitProject(next)
   select({ kind: 'camera', id })
 }
@@ -1185,10 +1152,10 @@ function newCamera(kind: Preset | 'current') {
 function goToCameraFloor(id: string) {
   const c = camById(id)
   if (!c) return
-  if (view === 'cam') setView('3d')
-  if (stack || c.floorId !== project.currentFloorId) {
-    stack = false
-    project = PR.selectFloor(project, c.floorId)
+  if (S.view === 'cam') setView('3d')
+  if (S.stack || c.floorId !== S.project.currentFloorId) {
+    S.stack = false
+    S.project = PR.selectFloor(S.project, c.floorId)
     syncPlan(); endWall()
     rebuild(); fit()
     toast(`${floorName(c.floorId)}로 이동했어요.`)
@@ -1196,7 +1163,7 @@ function goToCameraFloor(id: string) {
 }
 // 지금 편집 화면의 시점을 카메라에 복사. 3D·걷기는 원근, 평면은 바로 위에서 보는 직교 카메라가 된다
 function grabCurrentView(c: VCamera) {
-  if (view === 'plan') {
+  if (S.view === 'plan') {
     const t = orbitPlan.target
     c.projection = 'orthographic'
     c.target = { x: Math.round(t.x), y: Math.round(t.z), h: 0 }
@@ -1204,7 +1171,7 @@ function grabCurrentView(c: VCamera) {
     c.orthoSpan = Math.max(50, Math.round((ortho.top - ortho.bottom) / ortho.zoom))
     return
   }
-  if (view === 'walk') {
+  if (S.view === 'walk') {
     const p = persp.position, f = persp.getWorldDirection(new THREE.Vector3())
     c.projection = 'perspective'
     c.pos = { x: Math.round(p.x), y: Math.round(p.z), h: Math.round(p.y) }
@@ -1212,8 +1179,8 @@ function grabCurrentView(c: VCamera) {
     c.fovDeg = Math.round(persp.fov)
     return
   }
-  if (view === 'cam' && camView) {
-    const v = camById(camView)
+  if (S.view === 'cam' && S.camView) {
+    const v = camById(S.camView)
     if (v) { c.projection = v.projection; c.pos = { ...v.pos }; c.target = { ...v.target }; c.fovDeg = v.fovDeg; c.orthoSpan = v.orthoSpan; c.aspect = v.aspect }
     return
   }
@@ -1225,22 +1192,22 @@ function grabCurrentView(c: VCamera) {
 }
 
 function act(a: string) {
-  if (a === 'addfloor') { commitProject(PR.addFloor(project)); select(null); fit(); toast('새 층을 만들었어요. 아래층 벽·문·창문을 복사했어요.'); return }
-  if (a === 'stack') { stack = !stack; if (stack && view !== '3d') setView('3d'); select(null); rebuild(); fit(); renderPanels(); return }
-  if (!sel) return
-  const s = sel
+  if (a === 'addfloor') { commitProject(PR.addFloor(S.project)); select(null); fit(); toast('새 층을 만들었어요. 아래층 벽·문·창문을 복사했어요.'); return }
+  if (a === 'stack') { S.stack = !S.stack; if (S.stack && S.view !== '3d') setView('3d'); select(null); rebuild(); fit(); renderPanels(); return }
+  if (!S.sel) return
+  const s = S.sel
   if (s.kind === 'camera') {
     const c = camById(s.id)
     if (!c) return
-    if (a === 'del') { sel = null; commitProject(PR.removeCamera(project, c.id)); return }
+    if (a === 'del') { S.sel = null; commitProject(PR.removeCamera(S.project, c.id)); return }
     if (a === 'camlook') { lookThrough(c.id); return }
-    if (a === 'campreview') { setPreview(!previewOn); return }
-    if (a === 'camgrab') { const nc = { ...c, pos: { ...c.pos }, target: { ...c.target }, floorId: project.currentFloorId }; grabCurrentView(nc); commitProject(PR.upsertCamera(project, nc)); toast('지금 화면 시점을 카메라에 담았어요.'); return }
+    if (a === 'campreview') { setPreview(!S.previewOn); return }
+    if (a === 'camgrab') { const nc = { ...c, pos: { ...c.pos }, target: { ...c.target }, floorId: S.project.currentFloorId }; grabCurrentView(nc); commitProject(PR.upsertCamera(S.project, nc)); toast('지금 화면 시점을 카메라에 담았어요.'); return }
     if (a === 'camfit') {
-      const fl = project.floors.find((f) => f.id === c.floorId)
-      const room = P.planBounds(fl ? fl.plan : plan)
-      const fresh = makeCamera(c.preset, c.id, c.name, c.floorId, room, c.aspect, 250, walkStart(fl ? fl.plan : plan))
-      commitProject(PR.upsertCamera(project, { ...fresh, projection: c.projection, output: c.output, cutaway: c.cutaway }))
+      const fl = S.project.floors.find((f) => f.id === c.floorId)
+      const room = P.planBounds(fl ? fl.plan : S.plan)
+      const fresh = makeCamera(c.preset, c.id, c.name, c.floorId, room, c.aspect, 250, walkStart(fl ? fl.plan : S.plan))
+      commitProject(PR.upsertCamera(S.project, { ...fresh, projection: c.projection, output: c.output, cutaway: c.cutaway }))
       return
     }
     if (a === 'camexport') { openExport('image', c.id); return }
@@ -1248,16 +1215,16 @@ function act(a: string) {
   }
   if (a === 'del') {
     if (s.kind === 'furniture' && isLocked(s.id)) return
-    const next = s.kind === 'furniture' ? P.removeFurniture(plan, s.id) : s.kind === 'wall' ? P.removeWall(plan, s.id) : P.removeOpening(plan, s.id)
-    sel = null
+    const next = s.kind === 'furniture' ? P.removeFurniture(S.plan, s.id) : s.kind === 'wall' ? P.removeWall(S.plan, s.id) : P.removeOpening(S.plan, s.id)
+    S.sel = null
     commit(next)
     return
   }
   if (s.kind === 'furniture') {
     const f = findSel(s) as FurnitureV2
-    if (a === 'rot90' && !f.locked) commit(P.updateFurniture(plan, f.id, { rot: normDeg(f.rot + 90) }))
+    if (a === 'rot90' && !f.locked) commit(P.updateFurniture(S.plan, f.id, { rot: normDeg(f.rot + 90) }))
     if (a === 'dup') {
-      const next = P.addFurniture(plan, f.type, f.x + 30, f.y + 30, f)
+      const next = P.addFurniture(S.plan, f.type, f.x + 30, f.y + 30, f)
       const id = next.furniture[next.furniture.length - 1].id
       commit(P.updateFurniture(next, id, { rot: f.rot }))
       select({ kind: 'furniture', id })
@@ -1265,8 +1232,8 @@ function act(a: string) {
     if (a === 'sprite') openExport('sprite')
   }
   if (s.kind === 'wall' && (a === 'adddoor' || a === 'addwin')) {
-    const next = P.addOpening(plan, s.id, 0.5, a === 'adddoor' ? 'door' : 'window')
-    if (next === plan) { toast('벽 가운데에 이미 문이나 창문이 있어요.'); return }
+    const next = P.addOpening(S.plan, s.id, 0.5, a === 'adddoor' ? 'door' : 'window')
+    if (next === S.plan) { toast('벽 가운데에 이미 문이나 창문이 있어요.'); return }
     commit(next)
     select({ kind: 'opening', id: next.openings[next.openings.length - 1].id })
   }
@@ -1274,21 +1241,21 @@ function act(a: string) {
 
 function onField(id: string, raw: string, checked: boolean) {
   const v = Number(raw)
-  if (id === 'pj-name') return commitProject({ ...project, name: raw.trim() || project.name })
-  if (id === 'fl-name') { const n = PR.renameFloor(project, project.currentFloorId, raw); if (n === project) { toast('비었거나 다른 층과 같은 이름이에요.'); renderPanels() } else commitProject(n); return }
-  if (id === 'pj-gap') return Number.isFinite(v) && commitProject({ ...project, floorGap: Math.max(200, v) })
-  if (id === 'p-floor') return commit({ ...plan, floorColor: raw })
-  if (id === 'p-wall') return commit({ ...plan, wallColor: raw })
-  const s = sel
+  if (id === 'pj-name') return commitProject({ ...S.project, name: raw.trim() || S.project.name })
+  if (id === 'fl-name') { const n = PR.renameFloor(S.project, S.project.currentFloorId, raw); if (n === S.project) { toast('비었거나 다른 층과 같은 이름이에요.'); renderPanels() } else commitProject(n); return }
+  if (id === 'pj-gap') return Number.isFinite(v) && commitProject({ ...S.project, floorGap: Math.max(200, v) })
+  if (id === 'p-floor') return commit({ ...S.plan, floorColor: raw })
+  if (id === 'p-wall') return commit({ ...S.plan, wallColor: raw })
+  const s = S.sel
   if (!s) return
   if (s.kind === 'camera') {
     const c = camById(s.id)
     if (!c) return
     const nc: VCamera = { ...c, pos: { ...c.pos }, target: { ...c.target }, output: { ...c.output } }
-    if (id === 'c-name') { const name = raw.trim().slice(0, 30); if (!name || project.cameras.some((q) => q.id !== c.id && q.name === name)) { toast('비었거나 다른 카메라와 같은 이름이에요.'); renderPanels(); return } nc.name = name }
+    if (id === 'c-name') { const name = raw.trim().slice(0, 30); if (!name || S.project.cameras.some((q) => q.id !== c.id && q.name === name)) { toast('비었거나 다른 카메라와 같은 이름이에요.'); renderPanels(); return } nc.name = name }
     if (id === 'c-proj') {
       nc.projection = raw as VCamera['projection']
-      if (nc.projection === 'orthographic') nc.orthoSpan = fitOrthoSpan(nc, P.planBounds(plan))
+      if (nc.projection === 'orthographic') nc.orthoSpan = fitOrthoSpan(nc, P.planBounds(S.plan))
     }
     if (id === 'c-fov' && Number.isFinite(v)) nc.fovDeg = Math.min(100, Math.max(20, v))
     if (id === 'c-span' && Number.isFinite(v)) nc.orthoSpan = Math.max(50, v)
@@ -1303,32 +1270,32 @@ function onField(id: string, raw: string, checked: boolean) {
     if (id === 'c-fmt') { nc.output.format = raw as OutFormat; if (raw === 'jpg') nc.output.transparent = false }
     if (id === 'c-size') nc.output.size = raw as SizeName
     if (id === 'c-trans') nc.output.transparent = checked && nc.output.format !== 'jpg'
-    commitProject(PR.upsertCamera(project, nc))
-    if (view === 'cam' && camView === c.id) ($('rs-frame-name') as HTMLElement).textContent = `${nc.name} · ${PRESETS[nc.preset].label} · ${nc.aspect}`
+    commitProject(PR.upsertCamera(S.project, nc))
+    if (S.view === 'cam' && S.camView === c.id) ($('rs-frame-name') as HTMLElement).textContent = `${nc.name} · ${PRESETS[nc.preset].label} · ${nc.aspect}`
     return
   }
   if (s.kind === 'furniture') {
     const f = findSel(s) as FurnitureV2
-    if (id === 'f-color') return commit(P.updateFurniture(plan, s.id, { color: raw }))
-    if (id === 'f-visible') return commit(P.updateFurniture(plan, s.id, { visible: checked } as Partial<FurnitureV2>))
-    if (id === 'f-locked') return commit(P.updateFurniture(plan, s.id, { locked: checked } as Partial<FurnitureV2>))
-    if (id === 'f-exportable') return commit(P.updateFurniture(plan, s.id, { exportable: checked } as Partial<FurnitureV2>))
+    if (id === 'f-color') return commit(P.updateFurniture(S.plan, s.id, { color: raw }))
+    if (id === 'f-visible') return commit(P.updateFurniture(S.plan, s.id, { visible: checked } as Partial<FurnitureV2>))
+    if (id === 'f-locked') return commit(P.updateFurniture(S.plan, s.id, { locked: checked } as Partial<FurnitureV2>))
+    if (id === 'f-exportable') return commit(P.updateFurniture(S.plan, s.id, { exportable: checked } as Partial<FurnitureV2>))
     if (f.locked && /^f-(x|y|rot)$/.test(id)) { toast('잠긴 가구예요.'); renderPanels(); return }
     if (!Number.isFinite(v)) return renderPanels()
     const map: Record<string, Partial<FurnitureV2>> = { 'f-w': { w: Math.max(5, v) }, 'f-d': { d: Math.max(5, v) }, 'f-h': { h: Math.max(1, v) }, 'f-rot': { rot: normDeg(v) }, 'f-x': { x: v }, 'f-y': { y: v } }
-    if (map[id]) commit(P.updateFurniture(plan, s.id, map[id]))
+    if (map[id]) commit(P.updateFurniture(S.plan, s.id, map[id]))
   } else if (s.kind === 'wall') {
     if (!Number.isFinite(v)) return renderPanels()
     const w = findSel(s) as Wall
-    if (id === 'w-len') { const len = Math.max(P.MIN_WALL, v), cur = P.wallLength(w); commit(P.updateWall(plan, w.id, { b: { x: Math.round(w.a.x + ((w.b.x - w.a.x) / cur) * len), y: Math.round(w.a.y + ((w.b.y - w.a.y) / cur) * len) } })) }
-    if (id === 'w-h') commit(P.updateWall(plan, w.id, { height: Math.max(50, v) }))
-    if (id === 'w-t') commit(P.updateWall(plan, w.id, { thickness: Math.max(2, v) }))
+    if (id === 'w-len') { const len = Math.max(P.MIN_WALL, v), cur = P.wallLength(w); commit(P.updateWall(S.plan, w.id, { b: { x: Math.round(w.a.x + ((w.b.x - w.a.x) / cur) * len), y: Math.round(w.a.y + ((w.b.y - w.a.y) / cur) * len) } })) }
+    if (id === 'w-h') commit(P.updateWall(S.plan, w.id, { height: Math.max(50, v) }))
+    if (id === 'w-t') commit(P.updateWall(S.plan, w.id, { thickness: Math.max(2, v) }))
   } else if (s.kind === 'opening') {
     if (!Number.isFinite(v)) return renderPanels()
     const map: Record<string, Partial<Opening>> = { 'o-w': { width: Math.max(30, v) }, 'o-h': { height: Math.max(30, v) }, 'o-sill': { sill: Math.max(0, v) }, 'o-t': { t: v } }
     if (!map[id]) return
-    const next = P.updateOpening(plan, s.id, map[id])
-    if (next === plan) { toast('다른 문·창문과 겹쳐서 바꿀 수 없어요.'); renderPanels(); return }
+    const next = P.updateOpening(S.plan, s.id, map[id])
+    if (next === S.plan) { toast('다른 문·창문과 겹쳐서 바꿀 수 없어요.'); renderPanels(); return }
     commit(next)
   }
 }
@@ -1337,21 +1304,21 @@ root.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('button')
   if (!t) return
   const d = t.dataset
-  if (d.view) { if (stack && d.view !== '3d') { stack = false; rebuild() } setView(d.view as View) }
+  if (d.view) { if (S.stack && d.view !== '3d') { S.stack = false; rebuild() } setView(d.view as View) }
   else if (d.tool) setTool(d.tool as Tool)
-  else if (d.gizmo) { const m = d.gizmo as 'translate' | 'rotate'; gizmoOn = !(gizmoOn && gizmoMode === m); gizmoMode = m; attachGizmo(); renderPanels() }
+  else if (d.gizmo) { const m = d.gizmo as 'translate' | 'rotate'; S.gizmoOn = !(S.gizmoOn && S.gizmoMode === m); S.gizmoMode = m; attachGizmo(); renderPanels() }
   else if (d.add) addFurniture(d.add)
   else if (d.newcam) newCamera(d.newcam as Preset | 'current')
-  else if (d.floor) { const wasStack = stack; stack = false; if (view === 'cam') setView('3d'); if (d.floor !== project.currentFloorId || wasStack) switchFloor(d.floor); if (view === 'walk') placeAtStairs() }
-  else if (d.floorup) commitProject(PR.moveFloor(project, d.floorup, 1))
-  else if (d.floordown) commitProject(PR.moveFloor(project, d.floordown, -1))
-  else if (d.floordup) { commitProject(PR.duplicateFloor(project, d.floordup)); select(null) }
+  else if (d.floor) { const wasStack = S.stack; S.stack = false; if (S.view === 'cam') setView('3d'); if (d.floor !== S.project.currentFloorId || wasStack) switchFloor(d.floor); if (S.view === 'walk') placeAtStairs() }
+  else if (d.floorup) commitProject(PR.moveFloor(S.project, d.floorup, 1))
+  else if (d.floordown) commitProject(PR.moveFloor(S.project, d.floordown, -1))
+  else if (d.floordup) { commitProject(PR.duplicateFloor(S.project, d.floordup)); select(null) }
   else if (d.floordel) {
-    if (project.floors.length <= 1) return
-    const f = project.floors.find((x) => x.id === d.floordel)
+    if (S.project.floors.length <= 1) return
+    const f = S.project.floors.find((x) => x.id === d.floordel)
     if (!t.dataset.confirm) { t.dataset.confirm = '1'; t.textContent = '?'; toast(`${f?.name ?? ''}을(를) 지우려면 ✕를 한 번 더 누르세요. 되돌리기로 되살릴 수 있어요.`); setTimeout(() => { if (t.isConnected) { delete t.dataset.confirm; t.textContent = '✕' } }, 3000); return }
-    sel = null
-    commitProject(PR.removeFloor(project, d.floordel))
+    S.sel = null
+    commitProject(PR.removeFloor(S.project, d.floordel))
   }
   else if (d.pick) {
     const [kind, id] = d.pick.split(':')
@@ -1366,7 +1333,7 @@ root.addEventListener('click', (e) => {
   else if (t.id === 'rs-file') openFile(fileCtx)
   else if (t.id === 'rs-export') openExport('image')
   else if (t.id === 'rs-shot') shoot()
-  else if (t.id === 'rs-shotsave') { if (lastShot) saveFile(lastShot.blob, lastShot.name) }
+  else if (t.id === 'rs-shotsave') { if (S.lastShot) saveFile(S.lastShot.blob, S.lastShot.name) }
   else if (d.zoom) { pilotZoom(Number(d.zoom)); commitPilotSoon() }
 })
 $('rs-right').addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t.id) onField(t.id, t.value, t.checked) })
@@ -1374,10 +1341,10 @@ $('rs-template').addEventListener('change', (e) => {
   const s = e.target as HTMLSelectElement
   const t = findTemplate(s.value)
   s.value = ''
-  if (!t || stack) return
-  sel = null
+  if (!t || S.stack) return
+  S.sel = null
   setTool('select')
-  commit({ ...t.build(), name: PR.currentFloor(project).name })
+  commit({ ...t.build(), name: PR.currentFloor(S.project).name })
   fit()
   toast(`이 층을 ${t.name}(으)로 바꿨어요. 되돌리기로 돌아갈 수 있어요.`)
 })
@@ -1388,16 +1355,16 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase()
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return }
-  if (view === 'walk') {
+  if (S.view === 'walk') {
     if (k === ' ' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
     if (k === 'f' && !e.repeat) { e.preventDefault(); interact(); return }
     if (k === 'g' && !e.repeat) { e.preventDefault(); toggleFullscreen(); return }
-    if (k === 'p' && !e.repeat) { fpsOn = !fpsOn; fpsEl.hidden = !fpsOn; return } // 화면 부드러움 확인용 FPS 표시
+    if (k === 'p' && !e.repeat) { S.fpsOn = !S.fpsOn; fpsEl.hidden = !S.fpsOn; return } // 화면 부드러움 확인용 FPS 표시
     if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys.add(k); e.preventDefault() }
     if (k === 'escape') { if (mouseLocked() || document.fullscreenElement) return; setView('3d') } // 마우스 잠금·전체화면 해제는 브라우저가 처리
     return
   }
-  if (view === 'cam') {
+  if (S.view === 'cam') {
     if (k === 'escape') { setView('3d'); return }
     if (!PILOT_ENABLED) return
     if (k === ' ') { e.preventDefault(); shoot(); return }
@@ -1406,21 +1373,21 @@ window.addEventListener('keydown', (e) => {
     if (k === '-') { pilotZoom(-1); commitPilotSoon() }
     return
   }
-  if (k === ' ' && view !== 'plan' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
-  if (k === 'escape') { if (wallStart) endWall(); else if (tool !== 'select') setTool('select'); else select(null) }
-  else if (k === 'delete' || k === 'backspace') { if (sel) { e.preventDefault(); act('del') } }
+  if (k === ' ' && S.view !== 'plan' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
+  if (k === 'escape') { if (S.wallStart) endWall(); else if (S.tool !== 'select') setTool('select'); else select(null) }
+  else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); act('del') } }
   else if (k === 'v') setTool('select')
   else if (k === 'l') setTool('wall')
   else if (k === 'o') setTool('door')
   else if (k === 'n') setTool('window')
-  else if (k === 'w') { gizmoOn = true; gizmoMode = 'translate'; attachGizmo(); renderPanels() }
-  else if (k === 'e') { gizmoOn = true; gizmoMode = 'rotate'; attachGizmo(); renderPanels() }
+  else if (k === 'w') { S.gizmoOn = true; S.gizmoMode = 'translate'; attachGizmo(); renderPanels() }
+  else if (k === 'e') { S.gizmoOn = true; S.gizmoMode = 'rotate'; attachGizmo(); renderPanels() }
   else if (k === 'r') act('rot90')
   else if (k === 'f') fit()
 })
-window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (view === 'cam') commitPilotSoon() })
+window.addEventListener('keyup', (e) => { keys.delete(e.key.toLowerCase()); if (S.view === 'cam') commitPilotSoon() })
 viewEl.addEventListener('wheel', (e) => {
-  if (view !== 'cam' || !PILOT_ENABLED) return
+  if (S.view !== 'cam' || !PILOT_ENABLED) return
   e.preventDefault()
   pilotZoom(e.deltaY < 0 ? 1 : -1)
   commitPilotSoon()
@@ -1428,7 +1395,7 @@ viewEl.addEventListener('wheel', (e) => {
 window.addEventListener('blur', () => { keys.clear(); padHeld.clear() })
 
 function setPreview(on: boolean, say = true) {
-  previewOn = on
+  S.previewOn = on
   const cb = document.getElementById('rs-previewon') as HTMLInputElement | null
   if (cb) cb.checked = on
   if (!on) previewEl.hidden = true
@@ -1436,7 +1403,7 @@ function setPreview(on: boolean, say = true) {
   renderPanels()
 }
 function setCamIcons(on: boolean) {
-  camIcons = on
+  S.camIcons = on
   const cb = document.getElementById('rs-camicons') as HTMLInputElement | null
   if (cb) cb.checked = on
   updateCamHelpers()
@@ -1444,11 +1411,10 @@ function setCamIcons(on: boolean) {
 
 /* ───── 그리기 반복: 편집 화면 + (카메라 고르면) 미리보기 창 / (카메라로 보기) 틀 ───── */
 const clock = new THREE.Clock()
-let fpsOn = false, fpsN = 0, fpsT = 0, fpsWorst = 0
 const tmp = new THREE.Vector3()
 function setCutawayFor(c: VCamera | null) {
-  const hide = c && c.cutaway === 'auto' ? cutawayWalls(plan, { x: c.pos.x, y: c.pos.y }) : null
-  for (const f of wallFades) {
+  const hide = c && c.cutaway === 'auto' ? cutawayWalls(S.plan, { x: c.pos.x, y: c.pos.y }) : null
+  for (const f of S.wallFades) {
     f.mesh.visible = !hide || !hide.has(f.wallId)
     ;(f.mesh.material as THREE.MeshStandardMaterial).opacity = 1
   }
@@ -1457,17 +1423,17 @@ function frame() {
   // 화면이 느린 기기(초당 10장)에서도 제 속도로 걷도록 한 번에 0.1초까지 반영 (한 걸음 22cm < 벽 충돌 두께 54cm라 벽을 뚫지 않는다)
   const rawDt = clock.getDelta()
   const dt = Math.min(rawDt, 0.1)
-  if (fpsOn) {
-    fpsN++; fpsT += rawDt; fpsWorst = Math.max(fpsWorst, rawDt)
-    if (fpsT >= 1) { fpsEl.textContent = `${Math.round(fpsN / fpsT)} FPS · 가장 느린 장면 ${Math.round(fpsWorst * 1000)}ms (P 끄기)`; fpsN = 0; fpsT = 0; fpsWorst = 0 }
+  if (S.fpsOn) {
+    S.fpsN++; S.fpsT += rawDt; S.fpsWorst = Math.max(S.fpsWorst, rawDt)
+    if (S.fpsT >= 1) { fpsEl.textContent = `${Math.round(S.fpsN / S.fpsT)} FPS · 가장 느린 장면 ${Math.round(S.fpsWorst * 1000)}ms (P 끄기)`; S.fpsN = 0; S.fpsT = 0; S.fpsWorst = 0 }
   }
   const W = viewEl.clientWidth, H = viewEl.clientHeight
   renderer.setScissorTest(false)
   renderer.setViewport(0, 0, W, H)
-  if (view === 'cam' && camView) {
+  if (S.view === 'cam' && S.camView) {
     previewEl.hidden = true
     if (PILOT_ENABLED) pilotStep(dt)
-    const c = pilot ?? camById(camView)
+    const c = S.pilot ?? camById(S.camView)
     if (c) {
       setCutawayFor(c)
       const fr = frameRect(c, W, H)
@@ -1478,12 +1444,12 @@ function frame() {
       helpers.visible = true; gizmoHelper.visible = gv
     }
   } else {
-    if (view === 'walk') { walkStep(dt); stairStep(dt); updateAim() } else fadeEl.style.opacity = '0'
-    if (updateDoors(dt) && view === 'walk') renderer.shadowMap.needsUpdate = true // 걷기에서는 그림자를 문이 움직일 때만 다시 계산
-    if (view === '3d') {
+    if (S.view === 'walk') { walkStep(dt); stairStep(dt); updateAim() } else fadeEl.style.opacity = '0'
+    if (updateDoors(dt) && S.view === 'walk') renderer.shadowMap.needsUpdate = true // 걷기에서는 그림자를 문이 움직일 때만 다시 계산
+    if (S.view === '3d') {
       orbit3d.update()
-      camera.getWorldPosition(tmp)
-      for (const f of wallFades) {
+      S.camera.getWorldPosition(tmp)
+      for (const f of S.wallFades) {
         const dist = ((tmp.x - f.px) * f.nx + (tmp.z - f.pz) * f.nz) * f.inside
         if (dist < -30) f.faded = true
         else if (dist > 30) f.faded = false
@@ -1492,22 +1458,22 @@ function frame() {
       }
     } else {
       orbitPlan.update()
-      for (const f of wallFades) { f.mesh.visible = true; (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1 }
+      for (const f of S.wallFades) { f.mesh.visible = true; (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1 }
     }
-    renderer.render(scene, camera)
+    renderer.render(scene, S.camera)
     // 미리보기 창: 고른 카메라 시점 (초당 최대 10번)
-    const pc = CAMERA_ENABLED && previewOn && sel?.kind === 'camera' && !stack ? (camDraft && camDraft.id === sel.id ? camDraft : camById(sel.id)) : undefined
-    previewEl.hidden = !pc || pc.floorId !== project.currentFloorId
+    const pc = CAMERA_ENABLED && S.previewOn && S.sel?.kind === 'camera' && !S.stack ? (S.camDraft && S.camDraft.id === S.sel.id ? S.camDraft : camById(S.sel.id)) : undefined
+    previewEl.hidden = !pc || pc.floorId !== S.project.currentFloorId
     if (pc && !previewEl.hidden) {
       const ar = aspectRatio(pc.aspect)
       const pw = Math.min(W * 0.42, 280), ph = pw / ar
       const ph2 = Math.min(ph, H * 0.4), pw2 = ph2 * ar
-      const px = view === 'walk' ? 12 : W - 12 - pw2 // 걷기에서는 이동 버튼과 겹치지 않게 왼쪽
+      const px = S.view === 'walk' ? 12 : W - 12 - pw2 // 걷기에서는 이동 버튼과 겹치지 않게 왼쪽
       Object.assign(previewEl.style, { width: `${pw2}px`, height: `${ph2}px`, left: `${px}px`, right: 'auto' })
       ;($('rs-preview-name') as HTMLElement).textContent = `미리보기 · ${pc.name}`
       {
         const x = px, y = 52 // CSS 기준 아래 → WebGL은 아래에서 위
-        const fades = wallFades.map((f) => [f.mesh.visible, (f.mesh.material as THREE.MeshStandardMaterial).opacity] as const)
+        const fades = S.wallFades.map((f) => [f.mesh.visible, (f.mesh.material as THREE.MeshStandardMaterial).opacity] as const)
         setCutawayFor(pc)
         const gv = gizmoHelper.visible, grv = grid.visible
         helpers.visible = false; gizmoHelper.visible = false; grid.visible = false
@@ -1517,7 +1483,7 @@ function frame() {
         renderer.render(scene, threeCam(pc, 0, ar))
         renderer.setScissorTest(false)
         helpers.visible = true; gizmoHelper.visible = gv; grid.visible = grv
-        wallFades.forEach((f, i) => { f.mesh.visible = fades[i][0]; (f.mesh.material as THREE.MeshStandardMaterial).opacity = fades[i][1] })
+        S.wallFades.forEach((f, i) => { f.mesh.visible = fades[i][0]; (f.mesh.material as THREE.MeshStandardMaterial).opacity = fades[i][1] })
       }
     }
   }
@@ -1525,15 +1491,15 @@ function frame() {
 }
 
 /* ───── 따로 나눈 화면(내보내기·저장·카메라 관리)에 앱 상태를 넘기는 연결 ───── */
-initExport({ project: () => project, plan: () => plan, sel: () => sel, camById, floorName, grabCurrentView })
-const fileCtx = { project: () => project, replaceProject: (p: PR.Project) => { sel = null; stack = false; commitProject(p); fit() } }
+initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView })
+const fileCtx = { project: () => S.project, replaceProject: (p: PR.Project) => { S.sel = null; S.stack = false; commitProject(p); fit() } }
 const camMgrCtx = {
-  project: () => project,
+  project: () => S.project,
   floorName,
-  camIcons: () => camIcons,
+  camIcons: () => S.camIcons,
   setCamIcons,
-  deleteCamera: (id: string) => { if (sel?.kind === 'camera' && sel.id === id) sel = null; commitProject(PR.removeCamera(project, id)) },
-  showCamera: (id: string) => { setCamIcons(true); if (view === 'walk' || view === 'cam') setView('3d'); select({ kind: 'camera', id }) },
+  deleteCamera: (id: string) => { if (S.sel?.kind === 'camera' && S.sel.id === id) S.sel = null; commitProject(PR.removeCamera(S.project, id)) },
+  showCamera: (id: string) => { setCamIcons(true); if (S.view === 'walk' || S.view === 'cam') setView('3d'); select({ kind: 'camera', id }) },
   lookCamera: (id: string) => { select({ kind: 'camera', id }); lookThrough(id) },
 }
 initDownloads()
@@ -1551,19 +1517,19 @@ function camScreen(id: string) {
   helpers.children.forEach((o) => {
     const pk = o.userData.camPick as { id: string; part: string } | undefined
     if (!pk || pk.id !== id) return
-    const v = o.getWorldPosition(new THREE.Vector3()).project(camera)
+    const v = o.getWorldPosition(new THREE.Vector3()).project(S.camera)
     out[pk.part] = { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }
   })
   return out
 }
-;(window as unknown as { __room: unknown }).__room = { get project() { return project }, get scene() { return scene }, get plan() { return plan }, get sel() { return sel }, get view() { return view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; yaw = THREE.MathUtils.degToRad(yawDeg); pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!seated, aimName: () => targetEl.textContent, setShadowType: (t: number) => { renderer.shadowMap.type = t as THREE.ShadowMapType; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }); renderer.shadowMap.needsUpdate = true }, arrive: (floorId: string, type: string) => {
+;(window as unknown as { __room: unknown }).__room = { get project() { return S.project }, get scene() { return scene }, get plan() { return S.plan }, get sel() { return S.sel }, get view() { return S.view }, openExport, select, lookThrough, camScreen, walkTo: (x: number, z: number, yawDeg: number, pitchRad = 0) => { persp.position.x = x; persp.position.z = z; S.yaw = THREE.MathUtils.degToRad(yawDeg); S.pitch = pitchRad; applyLook() }, interactNow: () => interact(), isSeated: () => !!S.seated, aimName: () => targetEl.textContent, setShadowType: (t: number) => { renderer.shadowMap.type = t as THREE.ShadowMapType; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }); renderer.shadowMap.needsUpdate = true }, arrive: (floorId: string, type: string) => {
     switchFloor(floorId); placeAtStairs(type)
-    const f = stairOf(plan, type) ?? stairOf(plan)
-    const ws = walkStart(plan)
+    const f = stairOf(S.plan, type) ?? stairOf(S.plan)
+    const ws = walkStart(S.plan)
     aim.setFromCamera(new THREE.Vector2(0, 0), persp); aim.far = 3000
     const h = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
-    const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
+    const fwd = new THREE.Vector3(-Math.sin(S.yaw), 0, -Math.cos(S.yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
     const hh = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
-    return { floor: floorId, type, hasStair: !!stairOf(plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
-  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw, pitch, pend: [lookDX, lookDY] }), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(floorH) }),
-  doors: () => doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
+    return { floor: floorId, type, hasStair: !!stairOf(S.plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(S.yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
+  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
+  doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
