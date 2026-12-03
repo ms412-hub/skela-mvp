@@ -24,11 +24,15 @@ export function setRay(e: PointerEvent | MouseEvent) {
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
   ray.setFromCamera(ndc, S.camera)
 }
-export function pick(e: PointerEvent): Ref | null {
+// 바닥에 까는 가구(타일·러그)는 바닥처럼 다룬다: 클릭으로는 고르지 않는다(방 구성 목록에서 고른다)
+export const FLOOR_ITEMS = new Set(['tile', 'floortile', 'rug'])
+const isFloorItem = (id: string) => FLOOR_ITEMS.has(S.plan.furniture.find((f) => f.id === id)?.type ?? '')
+export function pick(e: PointerEvent, skipFloorItems = false): Ref | null {
   setRay(e)
   for (const h of ray.intersectObjects(world.children, true)) {
     const ref = h.object.userData.ref as Ref | undefined
     if (!ref || !h.object.visible) continue
+    if (skipFloorItems && ref.kind === 'furniture' && isFloorItem(ref.id)) continue
     const mat = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial
     if (ref.kind !== 'furniture' && mat.transparent && mat.opacity < 0.5) continue
     return ref
@@ -126,7 +130,7 @@ export function onClick(e: PointerEvent) {
     select({ kind: 'opening', id: next.openings[next.openings.length - 1].id })
     return
   }
-  const ref = pick(e)
+  const ref = pick(e, true)
   select(ref && ref.kind !== 'floor' ? (ref as NonNullable<Sel>) : null)
 }
 export function endWall() { S.wallStart = null; showWallPreview(null); renderHint() }
@@ -143,7 +147,7 @@ export function renderHint() {
   if (S.view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (S.stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const hints: Record<Tool, string> = {
-    select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.view === 'plan' ? '가구를 눌러 고르고 끌어서 옮겨요. 빈 곳을 끌면 화면이 움직여요.' : '가구를 끌어 옮기고, 빈 곳을 끌면 화면이 돌아가요.',
+    select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.sel?.kind === 'furniture' ? '고른 가구를 끌면 옮겨져요. 다른 곳을 끌면 화면이 ' + (S.view === 'plan' ? '움직여요.' : '돌아가요.') + ' 바닥 타일·러그는 방 구성 목록에서 골라요.' : S.view === 'plan' ? '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 움직여요.' : '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 돌아가요.',
     wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
@@ -193,12 +197,12 @@ export function initInput() {
       renderer.domElement.setPointerCapture(e.pointerId)
       return
     }
+    // 가구는 이미 고른 것만 끌어서 옮긴다. 고르지 않은 가구·바닥 위에서 끌면 화면이 돌고, 클릭(거의 안 움직이고 떼기)하면 고른다
     const ref = pick(e)
-    if (ref?.kind === 'furniture') {
+    if (ref?.kind === 'furniture' && S.sel?.kind === 'furniture' && S.sel.id === ref.id) {
       const f = S.plan.furniture.find((q) => q.id === ref.id)
       const g = groundPoint(e)
       if (!f || !g) return
-      if (S.sel?.kind !== 'furniture' || S.sel.id !== f.id) select(ref as NonNullable<Sel>)
       if (isLocked(f.id)) { toast('잠긴 가구예요. 오른쪽 속성에서 잠금을 풀면 옮길 수 있어요.'); return }
       S.drag = { id: f.id, ox: f.x - g.x, oy: f.y - g.y, moved: false }
       activeOrbit().enabled = false
