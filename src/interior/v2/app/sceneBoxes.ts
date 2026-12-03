@@ -1,0 +1,83 @@
+// 평면도 상자 목록 → three.js 메시. 편집 화면(interactive)에서는 가구 묶음·벽 흐림·벽 충돌·문짝 목록도 같이 돌려준다
+import * as THREE from 'three'
+import type { Plan } from '../../Plan.ts'
+import * as P from '../../Plan.ts'
+import type { SceneBox } from '../../geometry.ts'
+import type { Ref } from './types.ts'
+import type { Solid } from '../arrival.ts'
+
+export type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
+// 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
+export type DoorLeaf = { pivot: THREE.Group; cx: number; cz: number; nx: number; nz: number; base: number; open: number; swing: number }
+export type BuiltBoxes = { meshes: THREE.Mesh[]; furn: Map<string, THREE.Group>; fades: WallFade[]; solids: Solid[]; doors: DoorLeaf[] }
+
+// 상자 목록 → 메시. 가구는 가구 묶음(회전 기준)으로 넣는다. elev: 층 높이. interactive: 편집 대상 층인지
+export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material): BuiltBoxes {
+  const furn = new Map<string, THREE.Group>()
+  const fades: WallFade[] = [], solids: Solid[] = [], doors: DoorLeaf[] = []
+  const b = P.planBounds(p)
+  const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2
+  const groups = new Map<string, THREE.Group>()
+  const meshes: THREE.Mesh[] = []
+  for (const box of boxes) {
+    const glass = (box.opacity ?? 1) < 1
+    const mat = matFor ? matFor(box) : new THREE.MeshStandardMaterial({ color: box.color, roughness: box.kind === 'floor' ? 0.85 : glass ? 0.1 : 0.7, metalness: glass ? 0.1 : 0, transparent: glass || box.kind === 'wall', opacity: box.opacity ?? 1 })
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.w, box.h, box.d), mat)
+    mesh.castShadow = box.kind !== 'floor' && !glass
+    mesh.receiveShadow = true
+    meshes.push(mesh)
+    if (box.kind === 'furniture') {
+      const fid = box.id.split(':')[0]
+      const f = p.furniture.find((q) => q.id === fid)
+      if (!f) continue
+      let g = groups.get(fid)
+      if (!g) {
+        g = new THREE.Group()
+        g.name = fid
+        g.position.set(f.x, elev, f.y)
+        g.rotation.y = -THREE.MathUtils.degToRad(f.rot)
+        g.userData.ref = { kind: 'furniture', id: fid } satisfies Ref
+        groups.set(fid, g)
+        target.add(g)
+        if (interactive) furn.set(fid, g)
+      }
+      const r = THREE.MathUtils.degToRad(f.rot), c = Math.cos(r), s = Math.sin(r)
+      const dx = box.cx - f.x, dz = box.cz - f.y
+      mesh.position.set(c * dx + s * dz, box.cy, -s * dx + c * dz)
+      mesh.userData.ref = { kind: 'furniture', id: fid } satisfies Ref
+      g.add(mesh)
+      continue
+    }
+    mesh.position.set(box.cx, box.cy + elev, box.cz)
+    mesh.rotation.y = -THREE.MathUtils.degToRad(box.rotDeg)
+    if (box.kind === 'door' && interactive) {
+      // 경첩은 문짝 왼쪽 끝(벽 방향 -u 쪽). 문짝은 경첩에서 +u 방향으로 w/2만큼 떨어져 있다
+      const a = THREE.MathUtils.degToRad(box.rotDeg), ux = Math.cos(a), uz = Math.sin(a)
+      const pivot = new THREE.Group()
+      pivot.position.set(box.cx - ux * (box.w / 2), box.cy + elev, box.cz - uz * (box.w / 2))
+      pivot.rotation.y = -a
+      mesh.position.set(box.w / 2, 0, 0)
+      mesh.rotation.y = 0
+      mesh.userData.ref = { kind: 'opening', id: box.id.split(':')[0] } satisfies Ref
+      pivot.add(mesh)
+      target.add(pivot)
+      doors.push({ pivot, cx: box.cx, cz: box.cz, nx: -Math.sin(a), nz: Math.cos(a), base: -a, open: 0, swing: 1 })
+      continue
+    }
+    if (box.kind === 'floor') mesh.userData.ref = { kind: 'floor', id: 'floor' } satisfies Ref
+    else if (box.kind === 'door' || box.kind === 'glass') mesh.userData.ref = { kind: 'opening', id: box.id.split(':')[0] } satisfies Ref
+    else {
+      const parts = box.id.split(':')
+      mesh.userData.ref = (parts.length > 2 ? { kind: 'opening', id: parts[1] } : { kind: 'wall', id: parts[0] }) satisfies Ref
+      mesh.userData.wallId = parts[0]
+      if (interactive) {
+        const a = THREE.MathUtils.degToRad(box.rotDeg)
+        const nx = -Math.sin(a), nz = Math.cos(a)
+        fades.push({ mesh, wallId: parts[0], px: box.cx, pz: box.cz, nx, nz, inside: Math.sign((cx - box.cx) * nx + (cz - box.cz) * nz) || 1, faded: false })
+        if (box.cy - box.h / 2 < 100) solids.push({ cx: box.cx, cz: box.cz, hw: box.w / 2, hd: box.d / 2, c: Math.cos(a), s: Math.sin(a) })
+      }
+    }
+    target.add(mesh)
+  }
+  return { meshes, furn, fades, solids, doors }
+}

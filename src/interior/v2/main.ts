@@ -4,43 +4,34 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
-import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
-import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js'
-import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
-import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { createHistory } from '../../undoManager.ts'
 import type { Opening, Plan, Vec, Wall } from '../Plan.ts'
 import * as P from '../Plan.ts'
-import type { SceneBox } from '../geometry.ts'
 import { walkStart } from '../unityExport.ts'
-import { TEMPLATES, findTemplate } from '../templates.ts'
+import { findTemplate } from '../templates.ts'
 import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, type Category } from './catalog2.ts'
-import { buildBoxesV2, cutawayWalls, furnitureBoxesV2, isVisible, type FurnitureV2 } from './scene2.ts'
-import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, cameraBasis, fitOrthoSpan, makeCamera, toThree, type Aspect, type OutFormat, type Preset, type SizeName, type VCamera } from './camera.ts'
+import { buildBoxesV2, cutawayWalls, isVisible, type FurnitureV2 } from './scene2.ts'
+import { ASPECTS, PRESETS, PRESET_ORDER, aspectRatio, fitOrthoSpan, makeCamera, toThree, type Aspect, type OutFormat, type Preset, type SizeName, type VCamera } from './camera.ts'
 import * as PR from './project.ts'
 import { sampleProject } from './sample.ts'
 import { arrivalYaw } from './arrival.ts'
 import { turnCameraBy, angleDelta, slideCamera, aimYaw, aimHandle } from './cameraAim.ts'
-import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from './exportJob.ts'
-import { makeZip, type ZipEntry } from './zip.ts'
+import { fileName, outputSize } from './exportJob.ts'
+import type { Sel, Tool, View, Ref } from './app/types.ts'
+import { STORE_KEY, MOVE_SNAP, EYE, WALK_SPEED, GRID, coarse, CAMERA_ENABLED, PILOT_ENABLED, SHUTTER_ENABLED } from './app/config.ts'
+import { layoutHtml } from './app/layout.ts'
+import { $, cssVar, esc, num, opt, check, toast } from './app/dom.ts'
+import { FORMAT_NAME, fname } from './app/labels.ts'
+import { addLights, aimSun, disposeGroup, threeCam, frameRect } from './app/threeUtil.ts'
+import { addBoxes, type WallFade, type DoorLeaf } from './app/sceneBoxes.ts'
+import { initDownloads, saveFile, toBlob } from './app/files.ts'
+import { initExport, openExport, renderImage } from './app/exporter.ts'
+import { openFile } from './app/fileDialog.ts'
+import { openCamManager } from './app/cameraManager.ts'
 import '../studio/studio.css'
 import './v2.css'
 
-type Sel = { kind: 'furniture' | 'wall' | 'opening' | 'camera'; id: string } | null
-type Tool = 'select' | 'wall' | 'door' | 'window'
-type View = 'plan' | '3d' | 'walk' | 'cam'
 
-// 예시 집을 바꾸면 r 번호를 올려 새 예시로 열리게 한다. 예전 칸(OLD_STORE_KEYS)의 작업은 지우지 않고 '예전 작업 불러오기'로 연다
-const STORE_KEY = 'skela-room-v2-project-r14'
-const OLD_STORE_KEYS = ['skela-room-v2-project-r13', 'skela-room-v2-project-r12', 'skela-room-v2-project-r11', 'skela-room-v2-project-r10', 'skela-room-v2-project-r9', 'skela-room-v2-project-r8', 'skela-room-v2-project-r7', 'skela-room-v2-project-r6', 'skela-room-v2-project-r5', 'skela-room-v2-project-r4', 'skela-room-v2-project-r3', 'skela-room-v2-project-r2', 'skela-room-v2-project'] // 최근 것부터
-const GRID = 10, MOVE_SNAP = 5, EYE = 160, WALK_SPEED = 220 // cm/초
-const coarse = matchMedia('(pointer: coarse)').matches
-// 카메라 기능(가상 카메라·미리보기·직접 조종·찰칵)을 잠시 꺼 둔다. 코드와 저장된 카메라 데이터는 그대로 두고 화면에서만 뺀다. true로 바꾸면 다시 켜진다
-const CAMERA_ENABLED = true
-// 카메라 안에서 직접 조종(끌기·W A S D·확대)과 찰칵 버튼은 사용자 요청으로 뺀다. 카메라 목록·아이콘·미리보기·카메라로 보기 틀은 남긴다
-const PILOT_ENABLED = false
-const SHUTTER_ENABLED = false
 
 /* ───── 상태 ───── */
 function loadSaved(): PR.Project | null {
@@ -95,83 +86,10 @@ function switchFloor(id: string) {
 
 /* ───── 화면 뼈대 ───── */
 const root = document.getElementById('room-app') as HTMLElement
-root.innerHTML = `
-<div class="rs">
-  <header class="rs-top">
-    <div class="rs-brand">Skela Room <span class="rs-badge">v2 시제품</span> <small>${CAMERA_ENABLED ? "층 · 카메라 · 내보내기" : "층 · 내보내기"}</small></div>
-    <div class="rs-seg" role="group" aria-label="보기">
-      <button data-view="plan">평면</button><button data-view="3d">3D</button><button data-view="walk">걷기</button>
-    </div>
-    <div class="rs-group">
-      <button class="rs-btn" id="rs-undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
-      <button class="rs-btn" id="rs-redo" title="다시 하기 (Ctrl+Y)">↷</button>
-    </div>
-    <div class="rs-spacer"></div>
-    <div class="rs-group">
-      <select id="rs-template" aria-label="이 층을 템플릿으로 바꾸기">
-        <option value="">이 층을 템플릿으로</option>
-        ${TEMPLATES.map((t) => `<option value="${t.id}">${t.name} · ${t.desc}</option>`).join('')}
-      </select>
-      <button class="rs-btn" id="rs-file">저장 · 불러오기</button>
-      <button class="rs-btn primary" id="rs-export">내보내기</button>
-    </div>
-  </header>
-  <aside class="rs-left">
-    <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
-    ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><label class="rs-check"><input type="checkbox" id="rs-previewon" checked> 미리보기 창 표시 (카메라를 고르면 뜸)</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
-    <section class="rs-sec"><h2>가구 넣기</h2><div class="rs-cat" id="rs-cat"></div></section>
-    <section class="rs-sec"><h2>방 구성</h2><ul class="rs-tree" id="rs-tree"></ul></section>
-  </aside>
-  <main class="rs-view" id="rs-view">
-    <div class="rs-floors" id="rs-floors" role="group" aria-label="층"></div>
-    <div class="rs-tools" id="rs-tools">
-      <button data-tool="select">선택 · 이동 <kbd>V</kbd></button>
-      <button data-tool="wall">벽 그리기 <kbd>L</kbd></button>
-      <button data-tool="door">문 넣기 <kbd>O</kbd></button>
-      <button data-tool="window">창문 넣기 <kbd>N</kbd></button>
-      <hr />
-      <button data-gizmo="translate">화살표: 이동 <kbd>W</kbd></button>
-      <button data-gizmo="rotate">화살표: 회전 <kbd>E</kbd></button>
-    </div>
-    <div class="rs-corner"><button class="rs-btn" id="rs-fit" title="방 전체 보기 (F)">전체 보기</button></div>
-    <div class="rs-pad" id="rs-pad" hidden>
-      <button class="up" data-move="f" aria-label="앞으로">▲</button>
-      <button class="lt" data-move="l" aria-label="왼쪽">◀</button>
-      <button class="dn" data-move="b" aria-label="뒤로">▼</button>
-      <button class="rt" data-move="r" aria-label="오른쪽">▶</button>
-    </div>
-    <div class="rs-shutter" id="rs-shutter">
-      <button class="zoom" data-zoom="-1" aria-label="넓게 (축소)" title="넓게">−</button>
-      <button class="shot" id="rs-shot" aria-label="찰칵, 지금 화면 찍기" title="지금 화면 찍기 (Space)"><span></span></button>
-      <button class="zoom" data-zoom="1" aria-label="가깝게 (확대)" title="가깝게">+</button>
-    </div>
-    <div class="rs-flash" id="rs-flash" hidden></div>
-    <div class="rs-fade" id="rs-fade"></div>
-    <div class="rs-shotchip" id="rs-shotchip" hidden><img alt="방금 찍은 사진" id="rs-shotimg" /><span id="rs-shotname"></span><button class="rs-btn primary" id="rs-shotsave">다시 저장</button></div>
-    <div class="rs-preview" id="rs-preview" hidden><span id="rs-preview-name"></span><button class="rs-preview-x" id="rs-preview-x" title="미리보기 창 끄기 (카메라는 그대로)">✕ 끄기</button></div>
-    <div class="rs-frame" id="rs-frame" hidden><span id="rs-frame-name"></span></div>
-    <div class="rs-measure" id="rs-measure" hidden></div>
-    <div class="rs-cross" id="rs-cross" hidden></div>
-    <div class="rs-target" id="rs-target" hidden></div>
-    <button class="rs-fs" id="rs-fs" hidden>전체화면 (G)</button>
-    <div class="rs-fps" id="rs-fps" hidden></div>
-    <div class="rs-hint" id="rs-hint"></div>
-  </main>
-  <aside class="rs-right" id="rs-right"></aside>
-</div>`
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+root.innerHTML = layoutHtml()
 const viewEl = $('rs-view'), hintEl = $('rs-hint'), measureEl = $('rs-measure'), padEl = $('rs-pad'), crossEl = $('rs-cross'), targetEl = $('rs-target'), fsEl = $('rs-fs'), fpsEl = $('rs-fps')
 const previewEl = $('rs-preview'), frameEl = $('rs-frame'), fadeEl = $('rs-fade')
 
-let toastTimer = 0
-function toast(msg: string) {
-  viewEl.querySelector('.rs-toast')?.remove()
-  const t = document.createElement('div')
-  t.className = 'rs-toast'; t.textContent = msg
-  viewEl.appendChild(t)
-  clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => t.remove(), 2800)
-}
 
 /* ───── three.js 편집 장면 ───── */
 const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -180,31 +98,11 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 viewEl.prepend(renderer.domElement)
 const scene = new THREE.Scene()
-const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888888'
 function applyTheme() { scene.background = new THREE.Color(cssVar('--viewport')) }
 applyTheme()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
-function addLights(s: THREE.Scene) {
-  s.add(new THREE.HemisphereLight(0xffffff, 0x8a8478, 1.6))
-  const sun = new THREE.DirectionalLight(0xffffff, 1.7)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
-  sun.shadow.bias = -0.0005
-  s.add(sun, sun.target)
-  return sun
-}
-function aimSun(sun: THREE.DirectionalLight, b: { x0: number; y0: number; x1: number; y1: number }, top = 0) {
-  const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2
-  const size = Math.max(b.x1 - b.x0, b.y1 - b.y0, 300)
-  sun.position.set(cx - size * 0.4, top + size * 1.2, cz - size * 0.7)
-  sun.target.position.set(cx, 0, cz)
-  const sc = sun.shadow.camera
-  sc.left = sc.bottom = -size * 0.8; sc.right = sc.top = size * 0.8
-  sc.near = 10; sc.far = size * 4 + top
-  sc.updateProjectionMatrix()
-}
 const sun = addLights(scene)
 
 const persp = new THREE.PerspectiveCamera(50, 1, 10, 30000)
@@ -238,92 +136,13 @@ scene.add(world)
 const helpers = new THREE.Group() // 카메라 아이콘: 편집 화면에만, 내보내기에는 없다
 scene.add(helpers)
 const furnGroups = new Map<string, THREE.Group>()
-type Ref = { kind: 'furniture' | 'wall' | 'opening' | 'floor'; id: string }
-type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
 let wallFades: WallFade[] = []
 let wallSolids: { cx: number; cz: number; hw: number; hd: number; c: number; s: number }[] = []
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
-type DoorLeaf = { pivot: THREE.Group; cx: number; cz: number; nx: number; nz: number; base: number; open: number; swing: number }
 let doorLeaves: DoorLeaf[] = []
 const DOOR_OPEN_DIST = 130 // cm: 이 안으로 오면 열린다
 const DOOR_OPEN_ANGLE = (85 * Math.PI) / 180
 
-function disposeGroup(g: THREE.Object3D) {
-  g.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (m.isMesh || (o as THREE.LineSegments).isLineSegments) { m.geometry.dispose(); const mat = m.material; (Array.isArray(mat) ? mat : [mat]).forEach((x) => x.dispose()) }
-  })
-  g.clear()
-}
-
-// 상자 목록 → 메시. 가구는 가구 묶음(회전 기준)으로 넣는다. elev: 층 높이. interactive: 편집 대상 층인지
-function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material) {
-  const b = P.planBounds(p)
-  const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2
-  const groups = new Map<string, THREE.Group>()
-  const meshes: THREE.Mesh[] = []
-  for (const box of boxes) {
-    const glass = (box.opacity ?? 1) < 1
-    const mat = matFor ? matFor(box) : new THREE.MeshStandardMaterial({ color: box.color, roughness: box.kind === 'floor' ? 0.85 : glass ? 0.1 : 0.7, metalness: glass ? 0.1 : 0, transparent: glass || box.kind === 'wall', opacity: box.opacity ?? 1 })
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.w, box.h, box.d), mat)
-    mesh.castShadow = box.kind !== 'floor' && !glass
-    mesh.receiveShadow = true
-    meshes.push(mesh)
-    if (box.kind === 'furniture') {
-      const fid = box.id.split(':')[0]
-      const f = p.furniture.find((q) => q.id === fid)
-      if (!f) continue
-      let g = groups.get(fid)
-      if (!g) {
-        g = new THREE.Group()
-        g.name = fid
-        g.position.set(f.x, elev, f.y)
-        g.rotation.y = -THREE.MathUtils.degToRad(f.rot)
-        g.userData.ref = { kind: 'furniture', id: fid } satisfies Ref
-        groups.set(fid, g)
-        target.add(g)
-        if (interactive) furnGroups.set(fid, g)
-      }
-      const r = THREE.MathUtils.degToRad(f.rot), c = Math.cos(r), s = Math.sin(r)
-      const dx = box.cx - f.x, dz = box.cz - f.y
-      mesh.position.set(c * dx + s * dz, box.cy, -s * dx + c * dz)
-      mesh.userData.ref = { kind: 'furniture', id: fid } satisfies Ref
-      g.add(mesh)
-      continue
-    }
-    mesh.position.set(box.cx, box.cy + elev, box.cz)
-    mesh.rotation.y = -THREE.MathUtils.degToRad(box.rotDeg)
-    if (box.kind === 'door' && interactive) {
-      // 경첩은 문짝 왼쪽 끝(벽 방향 -u 쪽). 문짝은 경첩에서 +u 방향으로 w/2만큼 떨어져 있다
-      const a = THREE.MathUtils.degToRad(box.rotDeg), ux = Math.cos(a), uz = Math.sin(a)
-      const pivot = new THREE.Group()
-      pivot.position.set(box.cx - ux * (box.w / 2), box.cy + elev, box.cz - uz * (box.w / 2))
-      pivot.rotation.y = -a
-      mesh.position.set(box.w / 2, 0, 0)
-      mesh.rotation.y = 0
-      mesh.userData.ref = { kind: 'opening', id: box.id.split(':')[0] } satisfies Ref
-      pivot.add(mesh)
-      target.add(pivot)
-      doorLeaves.push({ pivot, cx: box.cx, cz: box.cz, nx: -Math.sin(a), nz: Math.cos(a), base: -a, open: 0, swing: 1 })
-      continue
-    }
-    if (box.kind === 'floor') mesh.userData.ref = { kind: 'floor', id: 'floor' } satisfies Ref
-    else if (box.kind === 'door' || box.kind === 'glass') mesh.userData.ref = { kind: 'opening', id: box.id.split(':')[0] } satisfies Ref
-    else {
-      const parts = box.id.split(':')
-      mesh.userData.ref = (parts.length > 2 ? { kind: 'opening', id: parts[1] } : { kind: 'wall', id: parts[0] }) satisfies Ref
-      mesh.userData.wallId = parts[0]
-      if (interactive) {
-        const a = THREE.MathUtils.degToRad(box.rotDeg)
-        const nx = -Math.sin(a), nz = Math.cos(a)
-        wallFades.push({ mesh, wallId: parts[0], px: box.cx, pz: box.cz, nx, nz, inside: Math.sign((cx - box.cx) * nx + (cz - box.cz) * nz) || 1, faded: false })
-        if (box.cy - box.h / 2 < 100) wallSolids.push({ cx: box.cx, cz: box.cz, hw: box.w / 2, hd: box.d / 2, c: Math.cos(a), s: Math.sin(a) })
-      }
-    }
-    target.add(mesh)
-  }
-  return meshes
-}
 
 function rebuild() {
   renderer.shadowMap.needsUpdate = true
@@ -338,7 +157,9 @@ function rebuild() {
     const all = project.floors.map((f) => P.planBounds(f.plan))
     aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, project.floors.length * project.floorGap)
   } else {
-    addBoxes(world, plan, buildBoxesV2(plan), 0, true)
+    const built = addBoxes(world, plan, buildBoxesV2(plan), 0, true)
+    built.furn.forEach((g, id) => furnGroups.set(id, g))
+    wallFades = built.fades; wallSolids = built.solids; doorLeaves = built.doors
     aimSun(sun, P.planBounds(plan))
   }
   const b = P.planBounds(plan)
@@ -383,33 +204,6 @@ function commitGizmo() {
   const g = furnGroups.get(sel.id)
   if (!g) return
   commit(P.updateFurniture(plan, sel.id, { x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }))
-}
-
-/* ───── 가상 카메라 → three 카메라 ───── */
-// 화면 비율(ar)이 카메라 비율과 다르면, 카메라 비율의 틀이 화면 안에 다 들어가도록 시야를 넓힌다(scale ≥ 1)
-function threeCam(c: VCamera, elev: number, ar: number, scale = 1): THREE.PerspectiveCamera | THREE.OrthographicCamera {
-  const [px, py, pz] = toThree(c.pos, elev), [tx, ty, tz] = toThree(c.target, elev)
-  const up = cameraBasis(c).worldUp
-  let cam: THREE.PerspectiveCamera | THREE.OrthographicCamera
-  if (c.projection === 'perspective') {
-    const fov = (2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(c.fovDeg) / 2) * scale) * 180) / Math.PI
-    cam = new THREE.PerspectiveCamera(fov, ar, 10, 30000)
-  } else {
-    const h = (c.orthoSpan * scale) / 2
-    cam = new THREE.OrthographicCamera(-h * ar, h * ar, h, -h, 1, 30000)
-  }
-  cam.up.set(up[0], up[1], up[2])
-  cam.position.set(px, py, pz)
-  cam.lookAt(tx, ty, tz)
-  cam.updateProjectionMatrix()
-  cam.updateMatrixWorld(true) // 시야 틀(CameraHelper)이 카메라 방향을 따라가려면 회전이 반영된 행렬이 필요하다 (lookAt만으로는 위치만 반영됨)
-  return cam
-}
-// 화면 안에 카메라 비율 틀이 놓이는 자리 (CSS px)
-function frameRect(c: VCamera, W: number, H: number) {
-  const ar = aspectRatio(c.aspect)
-  const fw = W / H > ar ? H * ar : W, fh = W / H > ar ? H : W / ar
-  return { x: (W - fw) / 2, y: (H - fh) / 2, w: fw, h: fh, scale: H / fh }
 }
 
 // 카메라를 끄는 중이면 아직 저장하지 않은 임시 카메라(camDraft)로 그린다
@@ -1039,7 +833,7 @@ function leaveImmersive() {
   if (seated) standUp()
 }
 fsEl.addEventListener('click', toggleFullscreen)
-$('rs-cammgr')?.addEventListener('click', openCamManager)
+$('rs-cammgr')?.addEventListener('click', () => openCamManager(camMgrCtx))
 $('rs-previewon')?.addEventListener('change', (e) => setPreview((e.target as HTMLInputElement).checked, false))
 $('rs-preview-x').addEventListener('click', () => setPreview(false))
 $('rs-camicons')?.addEventListener('change', (e) => setCamIcons((e.target as HTMLInputElement).checked))
@@ -1216,8 +1010,6 @@ function updateDoors(dt: number): boolean {
 }
 
 /* ───── 패널 ───── */
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
-const fname = (f: FurnitureV2) => furnitureTypeV2(f.type)?.name ?? f.type
 const wallNo = (id: string) => plan.walls.findIndex((w) => w.id === id) + 1
 
 {
@@ -1252,10 +1044,6 @@ function renderTree() {
   $('rs-tree').innerHTML = `<li class="grp">가구 ${plan.furniture.length}</li>${furn || '<li class="rs-note">가구 넣기에서 골라 넣어요.</li>'}<li class="grp">벽 ${plan.walls.length}</li>${walls}<li class="grp">문 · 창문 ${plan.openings.length}</li>${ops}`
 }
 
-const num = (id: string, label: string, v: number, attrs = '') => `<div class="rs-field"><label for="${id}">${label}</label><input type="number" id="${id}" value="${Math.round(v)}" ${attrs} /></div>`
-const opt = (v: string, label: string, cur: string) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`
-const check = (id: string, label: string, on: boolean, dis = false) => `<label class="rs-check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}/> ${label}</label>`
-const FORMAT_NAME: Record<OutFormat, string> = { png: 'PNG (컬러)', jpg: 'JPG (컬러)', line: '선화', colorline: '컬러 + 선화' }
 
 function renderInspector() {
   const el = $('rs-right')
@@ -1575,7 +1363,7 @@ root.addEventListener('click', (e) => {
   else if (t.id === 'rs-undo') undo()
   else if (t.id === 'rs-redo') redo()
   else if (t.id === 'rs-fit') fit()
-  else if (t.id === 'rs-file') openFile()
+  else if (t.id === 'rs-file') openFile(fileCtx)
   else if (t.id === 'rs-export') openExport('image')
   else if (t.id === 'rs-shot') shoot()
   else if (t.id === 'rs-shotsave') { if (lastShot) saveFile(lastShot.blob, lastShot.name) }
@@ -1639,34 +1427,6 @@ viewEl.addEventListener('wheel', (e) => {
 }, { passive: false })
 window.addEventListener('blur', () => { keys.clear(); padHeld.clear() })
 
-/* ───── 카메라 위치 확인 · 관리 (모든 카메라를 한 곳에서) ───── */
-function openCamManager() {
-  const rows = () => project.cameras.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(floorName(c.floorId))}</td><td>${PRESETS[c.preset].label}</td><td>${c.aspect}</td>` +
-    `<td class="rs-cm-act"><button class="rs-btn" data-cm="show:${c.id}" title="그 층으로 가서 3D 화면에 카메라 모양을 보여줘요">위치 보기</button><button class="rs-btn" data-cm="look:${c.id}" title="이 카메라가 찍을 화면을 봐요">카메라로 보기</button><button class="rs-btn danger" data-cm="del:${c.id}">삭제</button></td></tr>`).join('')
-  const draw = () => {
-    const byFloor = project.floors.map((f) => `${esc(f.name)} ${project.cameras.filter((c) => c.floorId === f.id).length}개`).join(' · ')
-    body.innerHTML = project.cameras.length
-      ? `<p class="rs-note">${project.cameras.length}개 카메라 · ${byFloor}</p><div class="rs-cm-wrap"><table class="rs-cm"><thead><tr><th>이름</th><th>층</th><th>종류</th><th>비율</th><th></th></tr></thead><tbody>${rows()}</tbody></table></div>`
-      : '<p class="rs-note">아직 카메라가 없어요. 왼쪽 카메라 칸의 + 버튼으로 만들어요.</p>'
-  }
-  const { el, close } = modal(`<h3>카메라 위치 확인 · 관리</h3>
-    <p class="rs-note">카메라는 이미지로 내보낼 <b>시점</b>이에요. 여기서 모든 카메라가 어느 층 어디를 찍는지 보고, 위치를 확인하거나 삭제해요. 자리를 바꾸려면 3D 화면의 카메라 몸통을 끌어요.</p>
-    <div id="cm-body"></div>
-    <div class="rs-row"><label class="rs-check"><input type="checkbox" id="cm-icons" ${camIcons ? 'checked' : ''}> 화면에 카메라 모양 표시</label><span class="rs-spacer"></span><button class="rs-btn" id="cm-close">닫기</button></div>`)
-  const body = el.querySelector('#cm-body') as HTMLElement
-  draw()
-  el.querySelector('#cm-close')?.addEventListener('click', close)
-  el.querySelector('#cm-icons')?.addEventListener('change', (e) => { setCamIcons((e.target as HTMLInputElement).checked) })
-  body.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-cm]')
-    if (!b) return
-    const [what, id] = (b.dataset.cm as string).split(':')
-    if (what === 'del') { if (sel?.kind === 'camera' && sel.id === id) sel = null; commitProject(PR.removeCamera(project, id)); draw(); return }
-    close()
-    if (what === 'show') { setCamIcons(true); if (view === 'walk' || view === 'cam') setView('3d'); select({ kind: 'camera', id }); return }
-    if (what === 'look') { select({ kind: 'camera', id }); lookThrough(id) }
-  })
-}
 function setPreview(on: boolean, say = true) {
   previewOn = on
   const cb = document.getElementById('rs-previewon') as HTMLInputElement | null
@@ -1680,401 +1440,6 @@ function setCamIcons(on: boolean) {
   const cb = document.getElementById('rs-camicons') as HTMLInputElement | null
   if (cb) cb.checked = on
   updateCamHelpers()
-}
-
-/* ───── 모달 공통 ───── */
-function modal(html: string): { el: HTMLElement; close: () => void } {
-  const m = document.createElement('div')
-  m.className = 'rs-modal'
-  m.innerHTML = `<div class="rs-dialog" role="dialog" aria-modal="true">${html}</div>`
-  document.body.appendChild(m)
-  const close = () => { m.querySelectorAll<HTMLImageElement>('img[data-blob]').forEach((i) => URL.revokeObjectURL(i.src)); m.remove() }
-  m.addEventListener('click', (e) => { if (e.target === m) close() })
-  m.addEventListener('keydown', (e) => { if (e.key === 'Escape') close() })
-  return { el: m, close }
-}
-
-/* ───── 저장 · 불러오기 (v1 파일은 자동 변환, 원본은 그대로) ───── */
-function openFile() {
-  const { el, close } = modal(`<h3>저장 · 불러오기</h3>
-    <p class="rs-note">작업은 이 브라우저에 자동 저장돼요(기존 Skela Room과 따로). 예전 Skela Room에서 복사한 평면도도 붙여넣으면 1F로 바꿔서 열어요.</p>
-    <textarea id="rs-json" spellcheck="false">${esc(JSON.stringify(PR.toProjectFile(project)))}</textarea>
-    <div class="rs-row"><button class="rs-btn primary" id="rs-copy">복사</button><button class="rs-btn" id="rs-apply">붙여넣은 내용 불러오기</button><button class="rs-btn" id="rs-sample">예시 프로젝트로</button>${OLD_STORE_KEYS.some((k) => { try { return !!localStorage.getItem(k) } catch { return false } }) ? '<button class="rs-btn" id="rs-old">예전 작업 불러오기</button>' : ''}<span class="rs-spacer"></span><button class="rs-btn" id="rs-close">닫기</button></div>
-    <p class="rs-err" id="rs-err" hidden></p>`)
-  const ta = el.querySelector('#rs-json') as HTMLTextAreaElement
-  const err = el.querySelector('#rs-err') as HTMLElement
-  el.querySelector('#rs-close')?.addEventListener('click', close)
-  el.querySelector('#rs-copy')?.addEventListener('click', () => navigator.clipboard.writeText(ta.value).then(() => toast('복사했어요.'), () => { ta.focus(); ta.select(); toast('선택해 두었어요. Ctrl+C로 복사하세요.') }))
-  el.querySelector('#rs-old')?.addEventListener('click', () => {
-    for (const k of OLD_STORE_KEYS) {
-      try {
-        const raw = localStorage.getItem(k)
-        if (!raw) continue
-        const { project: p } = PR.fromAnyFile(JSON.parse(raw))
-        sel = null; stack = false
-        commitProject(p); fit(); close()
-        toast('예전 작업을 불러왔어요. 되돌리기로 예시 집으로 돌아갈 수 있어요.')
-        return
-      } catch { /* 다음 칸 */ }
-    }
-    toast('불러올 예전 작업이 없어요.')
-  })
-  el.querySelector('#rs-sample')?.addEventListener('click', () => { sel = null; stack = false; commitProject(sampleProject()); fit(); close(); toast('예시 프로젝트를 열었어요. 되돌리기로 돌아갈 수 있어요.') })
-  el.querySelector('#rs-apply')?.addEventListener('click', () => {
-    try {
-      const { project: p, migrated } = PR.fromAnyFile(JSON.parse(ta.value))
-      sel = null; stack = false
-      commitProject(p); fit(); close()
-      toast(migrated ? `옛 형식(v1)을 1F로 바꿔서 열었어요. 붙여넣은 원본은 바뀌지 않아요.` : `'${p.name}'을(를) 불러왔어요.`)
-    } catch (ex) {
-      err.hidden = false
-      err.textContent = ex instanceof SyntaxError ? 'JSON 형식이 아니에요.' : (ex as Error).message
-    }
-  })
-}
-
-/* ───── 내보내기: 편집 장면을 건드리지 않고 전용 장면을 새로 만든다 ───── */
-let expRenderer: THREE.WebGLRenderer | null = null
-function exportRenderer() {
-  if (!expRenderer) {
-    expRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
-    expRenderer.setPixelRatio(1)
-    expRenderer.shadowMap.enabled = true
-    expRenderer.shadowMap.type = THREE.PCFSoftShadowMap
-  }
-  return expRenderer
-}
-type ImgOpts = { format: OutFormat; transparent: boolean; onlyFurniture?: string }
-const LINE_COLOR = 0x1d2120
-const BG = { png: '#eef0ec', jpg: '#eef0ec', line: '#ffffff', colorline: '#f6f4ef' } as const
-
-// 내보내기 전용 장면: 도우미·격자 없음, 숨김·제외 가구 없음, 카메라 쪽 벽 잘라내기
-function buildExportScene(c: VCamera, o: ImgOpts) {
-  const fl = project.floors.find((f) => f.id === c.floorId) ?? PR.currentFloor(project)
-  const s = new THREE.Scene()
-  s.background = o.transparent ? null : new THREE.Color(BG[o.format])
-  const lit = addLights(s)
-  aimSun(lit, P.planBounds(fl.plan))
-  lit.castShadow = o.format !== 'line'
-  const hide = c.cutaway === 'auto' ? cutawayWalls(fl.plan, { x: c.pos.x, y: c.pos.y }) : new Set<string>()
-  const boxes = buildBoxesV2(fl.plan, o.onlyFurniture ? { onlyFurniture: o.onlyFurniture } : { forExport: true, hideWalls: hide })
-  const lines = o.format === 'line' || o.format === 'colorline'
-  const mats = new Map<string, THREE.Material>()
-  const matFor = (b: SceneBox): THREE.Material => {
-    const glass = (b.opacity ?? 1) < 1
-    const key = `${o.format === 'line' ? 'white' : b.color}|${glass}`
-    let m = mats.get(key)
-    if (!m) {
-      m = o.format === 'line'
-        ? new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: glass, opacity: glass ? 0.25 : 1 })
-        : new THREE.MeshStandardMaterial({ color: b.color, roughness: glass ? 0.1 : 0.75, transparent: glass, opacity: b.opacity ?? 1, flatShading: o.format === 'colorline' })
-      if (lines) { m.polygonOffset = true; m.polygonOffsetFactor = 1; m.polygonOffsetUnits = 1 }
-      mats.set(key, m)
-    }
-    return m
-  }
-  const g = new THREE.Group()
-  const meshes = addBoxes(g, fl.plan, boxes, 0, false, matFor)
-  s.add(g)
-  const lineMats: LineMaterial[] = []
-  if (lines) {
-    s.updateMatrixWorld(true)
-    const lm = new LineMaterial({ color: LINE_COLOR, linewidth: 1.5 })
-    lineMats.push(lm)
-    const pos: number[] = []
-    const v = new THREE.Vector3()
-    for (const m of meshes) {
-      const eg = new THREE.EdgesGeometry(m.geometry, 30)
-      const a = eg.attributes.position
-      for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); pos.push(v.x, v.y, v.z) }
-      eg.dispose()
-    }
-    const geo = new LineSegmentsGeometry()
-    geo.setPositions(pos)
-    s.add(new LineSegments2(geo, lm))
-  }
-  return { scene: s, lineMats, floor: fl }
-}
-
-// 큰 이미지는 2048px 이하 조각으로 그려서 이어 붙인다. 선 굵기는 긴 변 1920 기준 1.5px에 비례
-async function renderImage(c: VCamera, o: ImgOpts, w: number, h: number, onProgress?: (r: number) => void): Promise<HTMLCanvasElement> {
-  const r = exportRenderer()
-  const { scene: s, lineMats } = buildExportScene(c, o)
-  const cam = threeCam(c, 0, w / h)
-  const out = document.createElement('canvas')
-  out.width = w; out.height = h
-  const ctx = out.getContext('2d') as CanvasRenderingContext2D
-  const maxTex = Math.min(TILE_MAX, r.capabilities.maxTextureSize || TILE_MAX)
-  const ts = tiles(w, h, maxTex)
-  const lw = Math.max(1, 1.5 * (Math.max(w, h) / 1920))
-  for (let i = 0; i < ts.length; i++) {
-    const t = ts[i]
-    r.setSize(t.w, t.h, false)
-    r.setClearColor(0x000000, 0)
-    for (const lm of lineMats) { lm.linewidth = lw; lm.resolution.set(t.w, t.h) }
-    cam.setViewOffset(w, h, t.x, t.y, t.w, t.h)
-    cam.updateProjectionMatrix()
-    r.render(s, cam)
-    ctx.drawImage(r.domElement, t.x, t.y)
-    onProgress?.((i + 1) / ts.length)
-    await new Promise((res) => setTimeout(res, 0))
-  }
-  disposeGroup(s)
-  if (o.format === 'jpg') { // JPG는 투명이 없으니 배경을 깔아 준다
-    const flat = document.createElement('canvas'); flat.width = w; flat.height = h
-    const fc = flat.getContext('2d') as CanvasRenderingContext2D
-    fc.fillStyle = BG.jpg; fc.fillRect(0, 0, w, h); fc.drawImage(out, 0, 0)
-    return flat
-  }
-  return out
-}
-const toBlob = (cv: HTMLCanvasElement, type: string) => new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('이미지를 만들지 못했어요.'))), type, 0.92))
-const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-// 파일 저장: claude.ai에서는 downloads 기능(저장 확인 창), 일반 웹사이트에서는 브라우저 다운로드
-type DownloadsApi = { save: (r: { filename: string; data: Blob }) => Promise<{ status: string }> }
-let downloadsApi: DownloadsApi | null = null
-const claudeRt = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude
-claudeRt?.use?.('downloads').then((d) => { downloadsApi = (d as DownloadsApi) ?? null }).catch(() => { downloadsApi = null })
-async function saveFile(blob: Blob, name: string) {
-  if (downloadsApi) {
-    try {
-      const r = await downloadsApi.save({ filename: name, data: blob })
-      toast(r.status === 'delivered' ? '파일을 보냈어요.' : `${name}을(를) 저장했어요.`)
-    } catch (e) {
-      const code = (e as { code?: string }).code
-      toast(code === 'declined' ? '저장을 취소했어요.' : code === 'rate_limited' ? '저장 창이 이미 열려 있어요. 잠시 뒤 다시 눌러주세요.' : code === 'host_unavailable' ? '이 앱에서는 저장할 수 없어요. 브라우저나 컴퓨터에서 열어주세요.' : '여기서는 저장할 수 없어요.')
-    }
-    return
-  }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob); a.download = name
-  document.body.appendChild(a); a.click(); a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-}
-function dlLink(blob: Blob, name: string, label?: string) {
-  const b = document.createElement('button')
-  b.type = 'button'; b.className = 'rs-btn primary'
-  b.textContent = label ?? `저장 · ${name} (${kb(blob.size)})`
-  b.title = name
-  b.addEventListener('click', () => saveFile(blob, name))
-  return b
-}
-async function zipBlob(files: { name: string; blob: Blob | string }[]): Promise<Blob> {
-  const enc = new TextEncoder()
-  const entries: ZipEntry[] = []
-  for (const f of files) entries.push({ name: f.name, data: typeof f.blob === 'string' ? enc.encode(f.blob) : new Uint8Array(await f.blob.arrayBuffer()) })
-  return new Blob([makeZip(entries)], { type: 'application/zip' })
-}
-const ASSET_README = 'Skela Room 3D export\nunits: 1 = 1 m, Y up, right-handed\nfront of furniture: +Z\nsingle item: origin at bottom center\n'
-
-// 가구 하나 스프라이트: 그 가구만, 일러스트 2:1 카메라로 맞춘 뒤 투명 여백을 잘라낸다
-async function renderSprite(fid: string, format: OutFormat): Promise<HTMLCanvasElement | null> {
-  const f = plan.furniture.find((q) => q.id === fid)
-  if (!f) return null
-  const ex = Math.max(f.w, f.d) / 2 + 10
-  const room = { x0: f.x - ex, x1: f.x + ex, y0: f.y - ex, y1: f.y + ex }
-  const cam = makeCamera('illust', 'sprite', 'sprite', project.currentFloorId, room, '1:1', f.h + 5)
-  cam.cutaway = 'none'
-  const S = 512
-  const cv = await renderImage(cam, { format, transparent: true, onlyFurniture: fid }, S, S)
-  const data = (cv.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, S, S).data
-  const bb = alphaBounds(data, S, S, 8)
-  if (!bb) return null
-  const out = document.createElement('canvas'); out.width = bb.w; out.height = bb.h
-  ;(out.getContext('2d') as CanvasRenderingContext2D).drawImage(cv, bb.x, bb.y, bb.w, bb.h, 0, 0, bb.w, bb.h)
-  return out
-}
-
-// 3D 에셋: m 단위, Y가 위. scope: 프로젝트 전체 / 이 층 / 고른 가구(바닥 가운데 원점, 회전 0)
-function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean): { root: THREE.Group; count: number; size: THREE.Vector3 } | null {
-  const rootG = new THREE.Group()
-  rootG.name = ascii ? asciiName(project.name) || 'skela' : project.name
-  const mats = new Map<string, THREE.MeshStandardMaterial>()
-  const matFor = (b: SceneBox) => {
-    const op = b.opacity ?? 1
-    const key = `${b.color}|${op}`
-    let m = mats.get(key)
-    if (!m) { m = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75, transparent: op < 1, opacity: op }); m.name = `m_${b.color.replace('#', '')}${op < 1 ? '_glass' : ''}`; mats.set(key, m) }
-    return m
-  }
-  let count = 0
-  const addMesh = (parent: THREE.Object3D, b: SceneBox, dx = 0, dy = 0, dz = 0) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w / 100, b.h / 100, b.d / 100), matFor(b))
-    mesh.position.set((b.cx + dx) / 100, (b.cy + dy) / 100, (b.cz + dz) / 100)
-    mesh.rotation.y = -THREE.MathUtils.degToRad(b.rotDeg)
-    mesh.name = ascii ? asciiName(b.id.replace(/:/g, '_')) : b.id
-    parent.add(mesh)
-    count++
-  }
-  if (scope === 'item') {
-    if (sel?.kind !== 'furniture') return null
-    const f = plan.furniture.find((q) => q.id === sel!.id) as FurnitureV2 | undefined
-    if (!f) return null
-    const at0 = { ...f, x: 0, y: 0, rot: 0 }
-    const raw = furnitureBoxesV2(at0, true)
-    const minY = Math.min(...raw.map((b) => b.cy - b.h / 2)) // 원래 크기 기준 바닥
-    const g = new THREE.Group()
-    g.name = ascii ? asciiName(`${f.id}_${f.type}`) : `${fname(f)} (${f.id})`
-    for (const b of furnitureBoxesV2(at0)) addMesh(g, b, 0, -minY, 0)
-    rootG.add(g)
-  } else {
-    const floors = scope === 'project' ? project.floors : [PR.currentFloor(project)]
-    for (const fl of floors) {
-      const elev = scope === 'project' ? PR.floorElevation(project, fl.id) : 0
-      const fg = new THREE.Group(); fg.name = ascii ? asciiName(fl.id) : fl.name
-      const parts: Record<string, THREE.Group> = {}
-      const part = (k: string, label: string) => (parts[k] ??= Object.assign(new THREE.Group(), { name: ascii ? k : label }))
-      for (const b of buildBoxesV2(fl.plan, { forExport: true })) {
-        if (b.kind === 'furniture') {
-          const fid = b.id.split(':')[0]
-          const f = fl.plan.furniture.find((q) => q.id === fid) as FurnitureV2
-          const pg = part('furniture', '가구')
-          let ig = pg.getObjectByName(ascii ? asciiName(`${fid}_${f.type}`) : `${fname(f)} (${fid})`) as THREE.Group | undefined
-          if (!ig) { ig = new THREE.Group(); ig.name = ascii ? asciiName(`${fid}_${f.type}`) : `${fname(f)} (${fid})`; pg.add(ig) }
-          addMesh(ig, b, 0, elev, 0)
-        } else addMesh(part(b.kind === 'wall' ? 'walls' : b.kind === 'floor' ? 'floor' : 'openings', b.kind === 'wall' ? '벽' : b.kind === 'floor' ? '바닥' : '문·창문'), b, 0, elev, 0)
-      }
-      Object.values(parts).forEach((p) => fg.add(p))
-      rootG.add(fg)
-    }
-  }
-  const size = new THREE.Box3().setFromObject(rootG).getSize(new THREE.Vector3())
-  return { root: rootG, count, size }
-}
-
-function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
-  const firstCam = CAMERA_ENABLED ? camId ?? (sel?.kind === 'camera' ? sel.id : project.cameras[0]?.id) : undefined
-  const { el, close } = modal(`<h3>내보내기</h3>
-    <div class="rs-tabs" role="tablist">
-      <button role="tab" data-tab="image">이미지</button><button role="tab" data-tab="sprite">가구 스프라이트</button><button role="tab" data-tab="3d">3D 파일</button>
-    </div>
-    <div class="rs-exp" id="x-body"></div>
-    <div class="rs-progress" id="x-prog" hidden><i></i></div>
-    <div class="rs-result" id="x-out"></div>
-    <p class="rs-note">저장 버튼을 누르면 저장 확인 창이 떠요. 3D 파일은 ZIP으로 묶어서 저장해요.</p>
-    <div class="rs-row"><span class="rs-spacer"></span><button class="rs-btn" id="x-close">닫기</button></div>`)
-  el.querySelector('#x-close')?.addEventListener('click', close)
-  const body = el.querySelector('#x-body') as HTMLElement
-  const out = el.querySelector('#x-out') as HTMLElement
-  const prog = el.querySelector('#x-prog') as HTMLElement
-  const bar = prog.querySelector('i') as HTMLElement
-  const setProg = (r: number | null) => { prog.hidden = r === null; bar.style.width = `${Math.round((r ?? 0) * 100)}%` }
-  let busy = false
-  const run = async (fn: () => Promise<void>) => {
-    if (busy) return
-    busy = true; out.innerHTML = ''; setProg(0)
-    try { await fn() } catch (e) { out.innerHTML = `<p class="rs-err">${esc((e as Error).message || '내보내기에 실패했어요.')}</p>` }
-    busy = false; setProg(null)
-  }
-  const show = (t: 'image' | 'sprite' | '3d') => {
-    el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)))
-    out.innerHTML = ''
-    if (t === 'image') {
-      const c = camById(firstCam ?? '')
-      body.innerHTML = `<div class="rs-fields">
-        <div class="rs-field"><label for="x-cam">카메라</label><select id="x-cam">${CAMERA_ENABLED ? project.cameras.map((q) => opt(q.id, `${q.name} (${floorName(q.floorId)})`, firstCam ?? '')).join('') : ''}${opt('__view', '지금 3D 화면 시점', CAMERA_ENABLED && project.cameras.length ? '' : '__view')}</select></div>
-        <div class="rs-field"><label for="x-fmt">형식</label><select id="x-fmt">${(Object.keys(FORMAT_NAME) as OutFormat[]).map((f) => opt(f, FORMAT_NAME[f], c?.output.format ?? 'png')).join('')}</select></div>
-        <div class="rs-field"><label for="x-size">크기</label><select id="x-size">${(['HD', 'FHD', 'QHD', '4K'] as SizeName[]).map((s) => opt(s, s, c?.output.size ?? 'FHD')).join('')}</select></div>
-        <div class="rs-field">${check('x-trans', '투명 배경', !!c?.output.transparent)}</div>
-      </div><div class="rs-row"><button class="rs-btn primary" id="x-go">이미지 만들기</button></div>`
-      const syncFromCam = () => {
-        const q = camById((body.querySelector('#x-cam') as HTMLSelectElement).value)
-        if (!q) return
-        ;(body.querySelector('#x-fmt') as HTMLSelectElement).value = q.output.format
-        ;(body.querySelector('#x-size') as HTMLSelectElement).value = q.output.size
-        ;(body.querySelector('#x-trans') as HTMLInputElement).checked = q.output.transparent
-      }
-      body.querySelector('#x-cam')?.addEventListener('change', syncFromCam)
-      body.querySelector('#x-fmt')?.addEventListener('change', () => { const j = (body.querySelector('#x-fmt') as HTMLSelectElement).value === 'jpg'; const tr = body.querySelector('#x-trans') as HTMLInputElement; tr.disabled = j; if (j) tr.checked = false })
-      body.querySelector('#x-go')?.addEventListener('click', () => run(async () => {
-        const cid = (body.querySelector('#x-cam') as HTMLSelectElement).value
-        let cam = camById(cid)
-        if (!cam) { cam = makeCamera('interior', 'view', '지금 화면', project.currentFloorId, P.planBounds(plan), '16:9'); grabCurrentView(cam) }
-        const format = (body.querySelector('#x-fmt') as HTMLSelectElement).value as OutFormat
-        const transparent = format !== 'jpg' && (body.querySelector('#x-trans') as HTMLInputElement).checked
-        const size = (body.querySelector('#x-size') as HTMLSelectElement).value as SizeName
-        const { w, h } = outputSize(size, cam.aspect)
-        const cv = await renderImage(cam, { format, transparent }, w, h, setProg)
-        const blob = await toBlob(cv, format === 'jpg' ? 'image/jpeg' : 'image/png')
-        const name = fileName([project.name, floorName(cam.floorId), cam.name, `${w}x${h}`], format === 'jpg' ? 'jpg' : 'png')
-        const img = document.createElement('img'); img.src = URL.createObjectURL(blob); img.dataset.blob = '1'; img.alt = name
-        const dl = document.createElement('div'); dl.className = 'rs-dl'; dl.append(dlLink(blob, name))
-        const info = document.createElement('p'); info.className = 'rs-note'; info.textContent = `${w}×${h}px · ${FORMAT_NAME[format]}${transparent ? ' · 투명' : ''} · ${PRESETS[cam.preset].label}`
-        out.replaceChildren(img, info, dl)
-      }))
-    } else if (t === 'sprite') {
-      const one = sel?.kind === 'furniture'
-      body.innerHTML = `<div class="rs-fields">
-        <div class="rs-field"><label for="x-scope">대상</label><select id="x-scope">${one ? opt('one', '고른 가구', 'one') : ''}${opt('floor', `${floorName(project.currentFloorId)} 모든 가구`, one ? 'one' : 'floor')}</select></div>
-        <div class="rs-field"><label for="x-sfmt">모양</label><select id="x-sfmt">${opt('colorline', '컬러 + 선화', 'colorline')}${opt('png', '컬러', '')}${opt('line', '선화', '')}</select></div>
-      </div><p class="rs-note">게임 에셋에 많이 쓰는 2:1 각도로, 가구마다 투명 배경 PNG를 만들고 빈 곳을 잘라내요.</p>
-      <div class="rs-row"><button class="rs-btn primary" id="x-go">스프라이트 만들기</button></div>`
-      body.querySelector('#x-go')?.addEventListener('click', () => run(async () => {
-        const scope = (body.querySelector('#x-scope') as HTMLSelectElement).value
-        const format = (body.querySelector('#x-sfmt') as HTMLSelectElement).value as OutFormat
-        const list = (scope === 'one' && sel?.kind === 'furniture' ? plan.furniture.filter((f) => f.id === sel!.id) : (plan.furniture as FurnitureV2[]).filter((f) => f.exportable !== false && f.visible !== false))
-        const gal = document.createElement('div'); gal.className = 'rs-gallery'
-        out.replaceChildren(gal)
-        const made: { name: string; blob: Blob }[] = []
-        for (let i = 0; i < list.length; i++) {
-          const f = list[i] as FurnitureV2
-          const cv = await renderSprite(f.id, format)
-          setProg((i + 1) / list.length)
-          if (!cv) continue
-          const blob = await toBlob(cv, 'image/png')
-          const name = fileName([project.name, fname(f), f.id], 'png')
-          made.push({ name, blob })
-          const fig = document.createElement('figure')
-          const img = document.createElement('img'); img.src = URL.createObjectURL(blob); img.dataset.blob = '1'; img.alt = name
-          const cap = document.createElement('figcaption'); cap.textContent = `${fname(f)} · ${cv.width}×${cv.height}`
-          fig.append(img, cap, dlLink(blob, name, '저장'))
-          gal.append(fig)
-        }
-        if (!gal.children.length) { out.innerHTML = '<p class="rs-note">내보낼 가구가 없어요.</p>'; return }
-        if (made.length > 1) {
-          const z = await zipBlob(made)
-          const row = document.createElement('div'); row.className = 'rs-dl'
-          row.append(dlLink(z, fileName([project.name, floorName(project.currentFloorId), 'sprites'], 'zip'), `스프라이트 ${made.length}장 ZIP으로 저장 (${kb(z.size)})`))
-          out.prepend(row)
-        }
-      }))
-    } else {
-      const one = sel?.kind === 'furniture'
-      body.innerHTML = `<div class="rs-fields">
-        <div class="rs-field"><label for="x-3fmt">형식</label><select id="x-3fmt">${opt('glb', 'GLB (Blender·Godot·웹)', 'glb')}${opt('obj', 'OBJ + MTL', '')}</select></div>
-        <div class="rs-field"><label for="x-3scope">범위</label><select id="x-3scope">${opt('project', '프로젝트 전체 (층을 쌓아서)', one ? '' : 'project')}${opt('floor', `${floorName(project.currentFloorId)}만 (바닥 높이 0)`, '')}${one ? opt('item', '고른 가구 (바닥 가운데 원점)', 'item') : ''}</select></div>
-      </div><p class="rs-note">1 = 1m, Y가 위, 오른손 좌표계. 가구 앞면은 +Z예요. 내보내기 제외·숨김 가구는 빠져요.</p>
-      <div class="rs-row"><button class="rs-btn primary" id="x-go">3D 파일 만들기</button></div>`
-      body.querySelector('#x-go')?.addEventListener('click', () => run(async () => {
-        const fmt = (body.querySelector('#x-3fmt') as HTMLSelectElement).value
-        const scope = (body.querySelector('#x-3scope') as HTMLSelectElement).value as 'project' | 'floor' | 'item'
-        const asset = buildAsset(scope, fmt === 'obj')
-        if (!asset) throw new Error('먼저 가구를 하나 골라주세요.')
-        const base = fileName([project.name, scope === 'project' ? '전체' : scope === 'floor' ? floorName(project.currentFloorId) : 'item'], 'x').replace(/\.x$/, '')
-        const dl = document.createElement('div'); dl.className = 'rs-dl'
-        if (fmt === 'glb') {
-          const buf = await new GLTFExporter().parseAsync(asset.root, { binary: true }) as ArrayBuffer
-          const z = await zipBlob([{ name: `${base}.glb`, blob: new Blob([buf]) }, { name: 'README.txt', blob: ASSET_README }])
-          dl.append(dlLink(z, `${base}_glb.zip`, `저장 · ${base}.glb (ZIP, ${kb(z.size)})`))
-        } else {
-          const objBase = `skela_${scope}_${asciiName(base) || 'room'}`.replace(/_+$/, '')
-          const mtlName = `${objBase}.mtl`
-          const mats: { name: string; color: string; opacity?: number }[] = []
-          asset.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name) mats.push({ name: m.name, color: `#${m.color.getHexString()}`, opacity: m.opacity }) })
-          const objText = `# Skela Room · 1 unit = 1 m · Y up\nmtllib ${mtlName}\n` + new OBJExporter().parse(asset.root)
-          const z = await zipBlob([{ name: `${objBase}.obj`, blob: objText }, { name: mtlName, blob: mtlText(mats) }, { name: 'README.txt', blob: ASSET_README }])
-          dl.append(dlLink(z, `${objBase}_obj.zip`, `저장 · ${objBase}.obj + .mtl (ZIP, ${kb(z.size)})`))
-        }
-        setProg(1)
-        const info = document.createElement('p'); info.className = 'rs-note'
-        info.textContent = `상자 ${asset.count}개 · 크기 ${asset.size.x.toFixed(2)} × ${asset.size.y.toFixed(2)} × ${asset.size.z.toFixed(2)} m (가로 × 높이 × 세로)`
-        out.replaceChildren(info, dl)
-        disposeGroup(asset.root)
-      }))
-    }
-  }
-  el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab as 'image' | 'sprite' | '3d')))
-  show(tab)
 }
 
 /* ───── 그리기 반복: 편집 화면 + (카메라 고르면) 미리보기 창 / (카메라로 보기) 틀 ───── */
@@ -2158,6 +1523,20 @@ function frame() {
   }
   requestAnimationFrame(frame)
 }
+
+/* ───── 따로 나눈 화면(내보내기·저장·카메라 관리)에 앱 상태를 넘기는 연결 ───── */
+initExport({ project: () => project, plan: () => plan, sel: () => sel, camById, floorName, grabCurrentView })
+const fileCtx = { project: () => project, replaceProject: (p: PR.Project) => { sel = null; stack = false; commitProject(p); fit() } }
+const camMgrCtx = {
+  project: () => project,
+  floorName,
+  camIcons: () => camIcons,
+  setCamIcons,
+  deleteCamera: (id: string) => { if (sel?.kind === 'camera' && sel.id === id) sel = null; commitProject(PR.removeCamera(project, id)) },
+  showCamera: (id: string) => { setCamIcons(true); if (view === 'walk' || view === 'cam') setView('3d'); select({ kind: 'camera', id }) },
+  lookCamera: (id: string) => { select({ kind: 'camera', id }); lookThrough(id) },
+}
+initDownloads()
 
 rebuild()
 resize()
