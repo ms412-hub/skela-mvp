@@ -48,3 +48,17 @@ test('지붕 값 정리: 모르는 종류는 버리고 색이 이상하면 기�
   assert.deepEqual(sanitizeRoof({ kind: 'flat', color: 'red' }), { kind: 'flat', color: '#6b4a3a' })
   assert.deepEqual(sanitizeRoof({ kind: 'gable', color: '#112233' }), { kind: 'gable', color: '#112233' })
 })
+
+// 템플릿 기준: 현관으로 들어오면 바로 앞 통로(폭 1m × 깊이 1.5m)에 가구가 없어야 한다
+import { TEMPLATES } from '../src/interior/templates.ts'
+import { entranceBlockers } from '../src/interior/v2/house.ts'
+for (const t of TEMPLATES) {
+  test(`방 템플릿 ${t.name}: 현관 앞 통로가 비어 있다`, () => {
+    assert.deepEqual(entranceBlockers(t.build()), [])
+  })
+}
+for (const t of BUILDING_TEMPLATES) {
+  test(`건물 템플릿 ${t.name}: 1층 현관 앞 통로가 비어 있다`, () => {
+    assert.deepEqual(entranceBlockers(t.build().floors[0].plan), [])
+  })
+}

@@ -45,3 +45,28 @@ export function wallsToFloorGap(plan: Plan, floorGap: number): Plan {
   if (!plan.walls.some((w) => w.height < floorGap)) return plan
   return { ...plan, walls: plan.walls.map((w) => (w.height < floorGap ? { ...w, height: floorGap } : w)) }
 }
+
+// 템플릿 기준 점검용: 현관(바깥벽 문) 안쪽 통로(폭 100cm × 깊이 150cm)에 걸리는 가구 id 목록. 바닥 깔개(타일·러그)는 뺀다
+const FLOOR_ITEM_TYPES = new Set(['tile', 'floortile', 'rug'])
+export function entranceBlockers(plan: Plan): string[] {
+  const out: string[] = []
+  for (const o of plan.openings) {
+    if (o.kind !== 'door' || !isExteriorOpening(plan, o)) continue
+    const w = plan.walls.find((q) => q.id === o.wallId)
+    if (!w) continue
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1
+    const px = w.a.x + (w.b.x - w.a.x) * o.t, py = w.a.y + (w.b.y - w.a.y) * o.t
+    const ux = (w.b.x - w.a.x) / len, uy = (w.b.y - w.a.y) / len
+    let nx = -uy, ny = ux
+    if (isOutside(plan, { x: px + nx * 40, y: py + ny * 40 })) { nx = -nx; ny = -ny } // 안쪽 방향
+    for (const f of plan.furniture) {
+      if (FLOOR_ITEM_TYPES.has(f.type)) continue
+      const ex = f.rot % 180 === 0 ? f.w / 2 : f.d / 2, ey = f.rot % 180 === 0 ? f.d / 2 : f.w / 2
+      const dx = f.x - px, dy = f.y - py
+      const along = dx * ux + dy * uy, depth = dx * nx + dy * ny
+      const ea = Math.abs(ux) > 0.5 ? ex : ey, ed = Math.abs(nx) > 0.5 ? ex : ey
+      if (Math.abs(along) < 50 + ea && depth > -ed && depth < 150 + ed) out.push(f.id)
+    }
+  }
+  return out
+}

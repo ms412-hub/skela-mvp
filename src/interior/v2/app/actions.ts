@@ -23,6 +23,7 @@ import { commitPilotSoon, goToCameraFloor, grabCurrentView, lookThrough, newCame
 import { fpsEl, root, viewEl } from './elements.ts'
 import { interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
 import type { RoofKind } from '../roof.ts'
+import { withoutExteriorDoors } from '../house.ts'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -199,9 +200,12 @@ export function initActions() {
     if (!t || S.stack) return
     S.sel = null
     setTool('select')
-    commit({ ...t.build(), name: PR.currentFloor(S.project).name })
+    // 2층 이상에 템플릿을 넣을 때는 바깥 현관문을 빼고 벽으로 둔다(밖으로 나가는 문은 1층에만)
+    const upper = S.project.floors.findIndex((f) => f.id === S.project.currentFloorId) > 0
+    const built = { ...t.build(), name: PR.currentFloor(S.project).name }
+    commit(upper ? withoutExteriorDoors(built) : built)
     fit()
-    toast(`이 층을 ${t.name}(으)로 바꿨어요. 되돌리기로 돌아갈 수 있어요.`)
+    toast(`이 층을 ${t.name}(으)로 바꿨어요.${upper ? ' 윗층이라 현관문은 벽으로 뒀어요.' : ''} 되돌리기로 돌아갈 수 있어요.`)
   })
   
   window.addEventListener('keydown', (e) => {

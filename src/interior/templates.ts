@@ -49,7 +49,7 @@ export const TEMPLATES: RoomTemplate[] = [
       p = addWall(p, { x: 420, y: 0 }, { x: 420, y: 600 }) // wall5: 가운데 칸막이
       p = addOpening(p, 'wall1', 0.25, 'window')
       p = addOpening(p, 'wall1', 0.76, 'window')
-      p = addOpening(p, 'wall3', 0.15, 'door') // 현관
+      p = addOpening(p, 'wall3', 0.08, 'door') // 현관 (x=736): 식탁 의자에 걸리지 않게 오른쪽으로
       p = addOpening(p, 'wall5', 0.8, 'door') // 침실 문
       p = put(p, 'bed', 110, 120)
       p = put(p, 'wardrobe', 387, 250, 90)
@@ -81,7 +81,7 @@ export const TEMPLATES: RoomTemplate[] = [
       p = addOpening(p, 'wall2', 0.811, 'window') // 작은방 2
       p = addOpening(p, 'wall4', 0.25, 'window') // 작은방 1
       // 문
-      p = addOpening(p, 'wall3', 0.5, 'door') // 현관 (x=600)
+      p = addOpening(p, 'wall3', 1 / 3, 'door') // 현관 (x=800): 주방 가전 사이가 아니라 주방 옆 통로로 들어와 거실로 이어진다
       p = addOpening(p, 'wall5', 0.42, 'door') // 안방
       p = addOpening(p, 'wall5', 0.58, 'door') // 작은방 1
       p = addOpening(p, 'wall7', 0.3, 'door') // 작은방 2
@@ -103,14 +103,14 @@ export const TEMPLATES: RoomTemplate[] = [
       p = put(p, 'table', 830, 260)
       p = put(p, 'sofa', 830, 420, 180)
       p = put(p, 'bookshelf', 470, 150, 270)
-      // 주방·식당 (450~900, 560~900)
-      p = put(p, 'counter', 780, 865, 180)
-      p = put(p, 'fridge', 505, 857, 180)
-      p = put(p, 'dining', 680, 680)
-      p = put(p, 'chair', 650, 615)
-      p = put(p, 'chair', 710, 615)
-      p = put(p, 'chair', 650, 745, 180)
-      p = put(p, 'chair', 710, 745, 180)
+      // 주방·식당 (450~900, 560~900): 조리대·냉장고는 왼쪽 칸막이 벽에 붙이고, 오른쪽(x 755~845)은 현관에서 거실로 가는 통로로 비운다
+      p = put(p, 'fridge', 493, 610, 270)
+      p = put(p, 'counter', 485, 775, 270)
+      p = put(p, 'dining', 660, 720)
+      p = put(p, 'chair', 630, 655)
+      p = put(p, 'chair', 690, 655)
+      p = put(p, 'chair', 630, 785, 180)
+      p = put(p, 'chair', 690, 785, 180)
       // 작은방 2 (900~1200, 560~900)
       p = put(p, 'desk', 1050, 860)
       p = put(p, 'chair', 1050, 805)

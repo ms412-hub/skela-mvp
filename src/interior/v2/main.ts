@@ -130,6 +130,8 @@ setTool('select')
 fit()
 renderPanels()
 requestAnimationFrame(frame)
+// 앱을 열면 건물 목록부터 보여 준다(편집 화면은 그 뒤에 준비돼 있다). 주소 끝에 #edit를 붙이면 마지막 건물 편집으로 바로 간다
+if (location.hash !== '#edit') openHome()
 // 테스트용: 카메라 아이콘(몸통·공)의 화면 좌표
 function camScreen(id: string) {
   const r = renderer.domElement.getBoundingClientRect()
