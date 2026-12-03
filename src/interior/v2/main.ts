@@ -2,6 +2,7 @@
 // 1단계(층 탭, Plan v2, 계단)와 2단계(가상 카메라, 이미지·스프라이트·GLB·OBJ 내보내기)를 붙인 별도 화면.
 // 계산은 모두 v2/*.ts 순수 함수에 있고 이 파일은 화면만 맡는다. 단위는 cm, 3D 파일을 쓸 때만 m로 바꾼다.
 import * as THREE from 'three'
+import * as P from '../Plan.ts'
 import { walkStart } from '../unityExport.ts'
 import { cutawayWalls } from './scene2.ts'
 import { aspectRatio, type VCamera } from './camera.ts'
@@ -13,10 +14,10 @@ import { threeCam, frameRect } from './app/threeUtil.ts'
 import { initDownloads } from './app/files.ts'
 import { initExport, openExport } from './app/exporter.ts'
 import { fadeEl, fpsEl, frameEl, previewEl, targetEl, viewEl } from './app/elements.ts'
-import { gizmoHelper, grid, helpers, orbit3d, orbitPlan, persp, rebuild, renderer, scene, sun, world } from './app/scene.ts'
+import { otherFloors, gizmoHelper, grid, helpers, orbit3d, orbitPlan, persp, rebuild, renderer, scene, sun, world } from './app/scene.ts'
 import { grabCurrentView, lookThrough, pilotStep } from './app/cameras.ts'
 import { camById, floorName, select, switchFloor } from './app/store.ts'
-import { aim, interact, placeAtStairs, stairOf, stairStep, updateAim, updateDoors, walkStep } from './app/walk.ts'
+import { updateOutside, aim, interact, placeAtStairs, stairOf, stairStep, updateAim, updateDoors, walkStep } from './app/walk.ts'
 import { applyLook, fit, resize } from './app/view.ts'
 import { setTool } from './app/input.ts'
 import { renderPanels } from './app/panels.ts'
@@ -64,7 +65,7 @@ function frame() {
       helpers.visible = true; gizmoHelper.visible = gv
     }
   } else {
-    if (S.view === 'walk') { walkStep(dt); stairStep(dt); updateAim() } else fadeEl.style.opacity = '0'
+    if (S.view === 'walk') { walkStep(dt); stairStep(dt); updateAim(); updateOutside() } else fadeEl.style.opacity = '0'
     if (updateDoors(dt) && S.view === 'walk') renderer.shadowMap.needsUpdate = true // 걷기에서는 그림자를 문이 움직일 때만 다시 계산
     if (S.view === '3d') {
       orbit3d.update()
@@ -147,6 +148,6 @@ function camScreen(id: string) {
     const fwd = new THREE.Vector3(-Math.sin(S.yaw), 0, -Math.cos(S.yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
     const hh = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
     return { floor: floorId, type, hasStair: !!stairOf(S.plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(S.yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
-  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
+  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), otherFloorsVisible: () => !!otherFloors?.visible, bounds: () => P.planBounds(S.plan), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
   doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
 

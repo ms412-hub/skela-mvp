@@ -9,14 +9,26 @@ import { S } from './state.ts'
 import { EYE, WALK_SPEED, coarse } from './config.ts'
 import { toast } from './dom.ts'
 import { applyLook, blocked } from './view.ts'
-import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, persp, renderer, world } from './scene.ts'
+import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, persp, renderer, world, otherFloors } from './scene.ts'
 import { fadeEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { act } from './actions.ts'
 import { switchFloor } from './store.ts'
 import { renderHint } from './input.ts'
+import { isOutside } from '../house.ts'
 
 /* ───── 걷기 ───── */
 export const keys = new Set<string>(), padHeld = new Set<string>()
+// 1층에서 집 밖에 나가면 다른 층들을 보여 준다(밖에서 집 전체가 보이게). 몇 프레임마다 한 번만 판정
+let outTick = 0, wasOut = false
+export function updateOutside() {
+  if (!otherFloors || ++outTick % 6) return
+  const p = persp.position
+  const out = !floorAt(-1) && isOutside(S.plan, { x: p.x, y: p.z })
+  if (out === wasOut) return
+  wasOut = out
+  otherFloors.visible = out
+  renderer.shadowMap.needsUpdate = true
+}
 export function walkStep(dt: number) {
   applyMouseLook(dt)
   let f = 0, s = 0
@@ -177,6 +189,8 @@ export function groundAt(x: number, z: number): number {
 export const floorAt = (d: number) => S.project.floors[S.project.floors.findIndex((f) => f.id === S.project.currentFloorId) + d]?.id
 // 옆에서 계단 중간으로 올라타거나 구멍으로 떨어지기 막기. 위층·아래층이 없으면 넘어갈 높이 앞에서 멈춘다
 export function canStep(x: number, z: number) {
+  // 2층 이상에서는 집 밖으로 나갈 수 없다(밖으로 나가는 것은 1층에서만)
+  if (floorAt(-1) && isOutside(S.plan, { x, y: z })) return false
   const g = groundAt(x, z)
   if (Math.abs(g - S.floorH) > 30) return false
   if (g >= STAIR_SWITCH && !floorAt(1)) return false

@@ -3,6 +3,7 @@
 import type { Plan } from '../Plan.ts'
 import { emptyPlan, fromPlanFile, nextId, toPlanFile } from '../Plan.ts'
 import { MAX_CAMERAS, sanitizeCamera, type VCamera } from './camera.ts'
+import { withoutExteriorDoors } from './house.ts'
 
 export type Floor = { id: string; name: string; plan: Plan }
 export type Project = { name: string; floorGap: number; currentFloorId: string; floors: Floor[]; cameras: VCamera[] }
@@ -26,11 +27,12 @@ export function selectFloor(p: Project, id: string): Project {
 const autoName = (p: Project) => { let n = p.floors.length + 1; while (p.floors.some((f) => f.name === `${n}F`)) n++; return `${n}F` }
 
 // 새 층: 지금 층의 벽·문·창문만 복사한 빈 층 (가구 없음). 맨 위에 쌓는다.
+// 윗층이므로 바깥벽의 문(현관)은 복사하지 않고 벽으로 둔다(밖으로 나가는 문은 1층에만).
 export function addFloor(p: Project): Project {
   const src = currentFloor(p).plan
   const id = nextId('floor', p.floors.map((f) => f.id))
   const name = autoName(p)
-  const plan: Plan = { ...emptyPlan(), name, walls: src.walls, openings: src.openings, floorColor: src.floorColor, wallColor: src.wallColor }
+  const plan: Plan = { ...emptyPlan(), name, walls: src.walls, openings: withoutExteriorDoors(src).openings, floorColor: src.floorColor, wallColor: src.wallColor }
   return { ...p, floors: [...p.floors, { id, name, plan }], currentFloorId: id }
 }
 export function duplicateFloor(p: Project, srcId: string): Project {
@@ -39,7 +41,7 @@ export function duplicateFloor(p: Project, srcId: string): Project {
   const id = nextId('floor', p.floors.map((f) => f.id))
   const name = autoName(p)
   const i = floorIndex(p, srcId)
-  const floors = [...p.floors.slice(0, i + 1), { id, name, plan: { ...src.plan, name } }, ...p.floors.slice(i + 1)]
+  const floors = [...p.floors.slice(0, i + 1), { id, name, plan: { ...withoutExteriorDoors(src.plan), name } }, ...p.floors.slice(i + 1)]
   return { ...p, floors, currentFloorId: id }
 }
 // 최소 1개 층은 남긴다. 그 층을 보던 카메라는 첫 층으로 옮긴다(카메라는 지우지 않음).

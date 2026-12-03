@@ -15,6 +15,7 @@ import { viewEl } from './elements.ts'
 import { activeOrbit, setWallBlend } from './view.ts'
 import { updateCamHelpers } from './cameras.ts'
 import { commit } from './store.ts'
+import { wallsToFloorGap } from '../house.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -75,15 +76,35 @@ export function rebuild() {
   S.wallSolids = []
   S.doorLeaves = []
   if (S.stack) {
-    S.project.floors.forEach((f) => addBoxes(world, f.plan, buildBoxesV2(f.plan), PR.floorElevation(S.project, f.id), false))
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
     aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, S.project.floors.length * S.project.floorGap)
   } else {
-    const built = addBoxes(world, S.plan, buildBoxesV2(S.plan), 0, true)
+    // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
+    const walkMulti = S.view === 'walk' && S.project.floors.length > 1
+    const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     aimSun(sun, P.planBounds(S.plan))
+    otherFloors = null
+    if (walkMulti) {
+      const base = PR.floorElevation(S.project, S.project.currentFloorId)
+      otherFloors = new THREE.Group()
+      for (const f of S.project.floors) {
+        if (f.id === S.project.currentFloorId) continue
+        const pl = wallsToFloorGap(f.plan, S.project.floorGap)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false)
+      }
+      otherFloors.visible = false
+      world.add(otherFloors)
+    }
   }
+  // 걷기용 땅: 지금 층 바닥 높이 기준으로 1층 땅 높이에 둔다
+  const bb = P.planBounds(S.plan), span = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0, 500) * 4
+  lawn.scale.set(span, span, 1)
+  lawn.position.set((bb.x0 + bb.x1) / 2, -PR.floorElevation(S.project, S.project.currentFloorId) - 2.5, (bb.y0 + bb.y1) / 2)
+  lawn.visible = S.view === 'walk' && !S.stack
   const b = P.planBounds(S.plan)
   grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
   if (S.view === 'walk') setWallBlend(false)
@@ -92,6 +113,14 @@ export function rebuild() {
   updateCamHelpers()
 }
 
+// 걷기에서 다른 층들(1층 밖에 나가면 보인다). rebuild가 걷기 보기에서만 만든다
+export let otherFloors: THREE.Group | null = null
+// 걷기에서 밟는 땅 (편집 보기에서는 격자를 쓴다)
+export const lawn = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0x9aa58f, roughness: 1 }))
+lawn.rotation.x = -Math.PI / 2
+lawn.receiveShadow = true
+lawn.visible = false
+scene.add(lawn)
 export const grid = new THREE.GridHelper(4000, 80, 0x7a857f, 0x9aa39e)
 ;(grid.material as THREE.Material).transparent = true
 ;(grid.material as THREE.Material).opacity = 0.35

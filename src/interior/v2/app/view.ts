@@ -51,6 +51,7 @@ export function fit() {
 
 export function setView(v: View) {
   if (v === S.view) return
+  const wasWalk = S.view === 'walk'
   if (v !== 'cam') { commitPilot(); S.camView = null; S.pilot = null }
   S.view = v
   orbit3d.enabled = v === '3d'
@@ -70,7 +71,8 @@ export function setView(v: View) {
   if (v !== 'walk') leaveImmersive()
   frameEl.hidden = v !== 'cam'
   if (v === 'walk') {
-    if (S.stack) { S.stack = false; rebuild() }
+    S.stack = false
+    rebuild() // 걷기용 장면: 층 사이 틈 메우기, 다른 층(1층 밖에서 보임), 땅
     if (S.tool !== 'select') setTool('select')
     const start = walkStart(S.plan)
     persp.position.set(start.x, EYE, start.y)
@@ -80,6 +82,7 @@ export function setView(v: View) {
     applyLook()
     for (const f of S.wallFades) { (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1; f.mesh.visible = true }
   } else if (v !== 'cam') fit()
+  if (wasWalk && v !== 'walk') rebuild() // 걷기용 장면을 편집용으로 되돌린다
   // 걷기에서는 벽이 늘 불투명이라 투명 처리(정렬·혼합)를 꺼서 가볍게 한다. 다른 보기(벽이 흐려짐)에서는 다시 켠다
   setWallBlend(v !== 'walk')
   attachGizmo()

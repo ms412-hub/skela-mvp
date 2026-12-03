@@ -11,6 +11,7 @@ import { findTemplate } from '../templates.ts'
 import { furnitureTypeV2 } from './catalog2.ts'
 import { makeCamera } from './camera.ts'
 import * as PR from './project.ts'
+import { withoutExteriorDoors } from './house.ts'
 
 type Item = [type: string, x: number, y: number, rot?: number, size?: { w?: number; d?: number; h?: number }, color?: string]
 
@@ -161,10 +162,11 @@ export function sampleProject(): PR.Project {
   p1 = { ...p1, furniture: p1.furniture.filter((f) => !(f.x > 540 && f.x < 670 && f.y < 290)) }
   p1 = P.addFurniture(p1, 'stairs', STAIRS[1], STAIRS[2], furnitureTypeV2('stairs')!)
   let pr = PR.newProject({ ...p1, name: '1F' }, '복도형 64평 (4층)')
+  // 윗층은 1층 평면을 쓰되 바깥 현관문은 빼고 벽으로 둔다(밖으로 나가는 문은 1층에만)
   for (const f of SAMPLE_FLOORS) {
     pr = PR.addFloor(PR.selectFloor(pr, pr.floors[pr.floors.length - 1].id))
     const fl = pr.floors[pr.floors.length - 1]
-    pr = PR.setFloorPlan(pr, fl.id, furnish(f.edit ? f.edit(p1) : p1, f.name, f.floorColor, f.wallColor, f.items))
+    pr = PR.setFloorPlan(pr, fl.id, furnish(withoutExteriorDoors(f.edit ? f.edit(p1) : p1), f.name, f.floorColor, f.wallColor, f.items))
     pr = PR.renameFloor(pr, fl.id, f.name)
   }
   const room = P.planBounds(p1)
