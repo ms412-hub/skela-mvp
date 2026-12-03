@@ -110,6 +110,26 @@ function tintFurniture(grp: THREE.Object3D, bad: boolean) {
 }
 export const editable = () => !S.stack && S.view !== 'cam'
 
+// 고른 가구의 몸통을 누르면 가구를 통째로 끈다. 이동 손잡이(화살표)의 안쪽(가운데 근처)이 몸통과 겹쳐도 손잡이보다 가구가 먼저.
+// 화살표 끝(손잡이 길이의 GIZMO_INNER 바깥)이나 몸통 밖의 손잡이는 그대로 한 방향 이동에 쓴다
+export const GIZMO_INNER = 0.42 // 손잡이 길이 단위(화살촉이 0.5 근처)
+export const gizmoPicker = () => (gizmo as unknown as { _gizmo: { picker: Record<string, THREE.Object3D> } })._gizmo.picker.translate
+export function gizmoHitLocal(e: PointerEvent | MouseEvent): number | null {
+  if (!gizmo.object || gizmo.mode !== 'translate') return null
+  setRay(e)
+  const hit = ray.intersectObject(gizmoPicker(), true).find((h) => h.object.visible && h.object.scale.x > 1e-6)
+  if (!hit) return null
+  const c = gizmo.object.getWorldPosition(new THREE.Vector3())
+  return hit.point.distanceTo(c) / hit.object.scale.x
+}
+export function bodyBeatsGizmo(e: PointerEvent | MouseEvent): boolean {
+  if (S.sel?.kind !== 'furniture' || gizmo.axis === null || gizmo.dragging) return false
+  const local = gizmoHitLocal(e)
+  if (local === null || local >= GIZMO_INNER) return false
+  const ref = pick(e as PointerEvent)
+  return ref?.kind === 'furniture' && ref.id === S.sel.id
+}
+
 export function onClick(e: PointerEvent) {
   if (S.tool === 'wall') {
     const g = groundPoint(e)
@@ -190,6 +210,9 @@ export function initInput() {
         return
       }
     }
+    // 가구 몸통 위 손잡이 안쪽을 눌렀으면 손잡이 대신 가구 끌기(기즈모가 이 눌림을 받지 않게 막는다)
+    const bodyFirst = editable() && S.tool === 'select' && e.button === 0 && bodyBeatsGizmo(e)
+    if (bodyFirst) { gizmo.axis = null; e.stopPropagation() }
     if (!editable() || S.tool !== 'select' || e.button !== 0 || gizmo.axis !== null || gizmo.dragging) return
     setRay(e)
     const ch = ray.intersectObjects(helpers.children, true).find((h) => h.object.userData.camPick)
@@ -236,6 +259,8 @@ export function initInput() {
       }
       return
     }
+    // 가구 몸통 위에서는 손잡이 안쪽이 노랗게 켜지지 않게(누르면 가구가 통째로 움직인다는 것과 맞춘다)
+    if (e.buttons === 0 && editable() && S.tool === 'select' && bodyBeatsGizmo(e)) gizmo.axis = null
     if (S.camRight) {
       const r = S.camRight
       const dx = e.clientX - r.x0, dy = e.clientY - r.y0
