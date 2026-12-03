@@ -5,6 +5,7 @@ import * as P from '../../Plan.ts'
 import type { SceneBox } from '../../geometry.ts'
 import type { Ref } from './types.ts'
 import type { Solid } from '../arrival.ts'
+import { isOutside } from '../house.ts'
 
 export type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
@@ -12,7 +13,9 @@ export type DoorLeaf = { pivot: THREE.Group; cx: number; cz: number; nx: number;
 export type BuiltBoxes = { meshes: THREE.Mesh[]; furn: Map<string, THREE.Group>; fades: WallFade[]; solids: Solid[]; doors: DoorLeaf[] }
 
 // 상자 목록 → 메시. 가구는 가구 묶음(회전 기준)으로 넣는다. elev: 층 높이. interactive: 편집 대상 층인지
-export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material): BuiltBoxes {
+// 바깥벽 겉면: 층마다 실내 벽 색이 달라도 집 바깥은 한 색으로 보이게, 벽의 바깥쪽 면에 얇은 겉면을 붙인다
+export type ExteriorSkin = { color: string }
+export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin): BuiltBoxes {
   const furn = new Map<string, THREE.Group>()
   const fades: WallFade[] = [], solids: Solid[] = [], doors: DoorLeaf[] = []
   const b = P.planBounds(p)
@@ -70,6 +73,23 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
       const parts = box.id.split(':')
       mesh.userData.ref = (parts.length > 2 ? { kind: 'opening', id: parts[1] } : { kind: 'wall', id: parts[0] }) satisfies Ref
       mesh.userData.wallId = parts[0]
+      if (exterior && box.kind === 'wall') {
+        // 벽 상자의 +z 면이 법선 (-sin a, cos a) 쪽. 어느 쪽이 집 밖인지 보고 그 면에 겉면을 붙인다
+        const a = THREE.MathUtils.degToRad(box.rotDeg), nx = -Math.sin(a), nz = Math.cos(a), off = box.d / 2 + 30
+        const plusOut = isOutside(p, { x: box.cx + nx * off, y: box.cz + nz * off })
+        const minusOut = isOutside(p, { x: box.cx - nx * off, y: box.cz - nz * off })
+        if (plusOut !== minusOut) {
+          const skinBox: SceneBox = { ...box, color: exterior.color }
+          const sm = matFor ? matFor(skinBox) : new THREE.MeshStandardMaterial({ color: exterior.color, roughness: 0.7, transparent: true, opacity: 1 })
+          const skin = new THREE.Mesh(new THREE.PlaneGeometry(box.w, box.h), sm)
+          skin.position.z = (plusOut ? 1 : -1) * (box.d / 2 + 0.3)
+          if (!plusOut) skin.rotation.y = Math.PI
+          skin.receiveShadow = true
+          skin.userData.ref = mesh.userData.ref
+          skin.userData.skin = true
+          mesh.add(skin)
+        }
+      }
       if (interactive) {
         const a = THREE.MathUtils.degToRad(box.rotDeg)
         const nx = -Math.sin(a), nz = Math.cos(a)
@@ -81,3 +101,17 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
   }
   return { meshes, furn, fades, solids, doors }
 }
+
+// 벽을 흐리게·투명하게 할 때 바깥 겉면도 같이 맞춘다
+export function setWallOpacity(m: THREE.Mesh, op: number) {
+  ;(m.material as THREE.MeshStandardMaterial).opacity = op
+  for (const c of m.children) if (c.userData.skin) ((c as THREE.Mesh).material as THREE.MeshStandardMaterial).opacity = op
+}
+export function setWallTransparent(m: THREE.Mesh, on: boolean) {
+  for (const o of [m, ...m.children.filter((c) => c.userData.skin)]) {
+    const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial
+    if (mat.transparent === on) continue
+    mat.transparent = on; mat.depthWrite = true; mat.needsUpdate = true
+  }
+}
+

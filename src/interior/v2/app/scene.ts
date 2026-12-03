@@ -75,15 +75,17 @@ export function rebuild() {
   S.wallFades = []
   S.wallSolids = []
   S.doorLeaves = []
+  // 집 바깥은 한 색: 1층 벽 색으로 모든 층의 바깥 겉면을 칠한다
+  const ext = { color: S.project.floors[0]?.plan.wallColor ?? S.plan.wallColor }
   if (S.stack) {
-    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
     aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, S.project.floors.length * S.project.floorGap)
   } else {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
     const walkMulti = S.view === 'walk' && S.project.floors.length > 1
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
-    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true)
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     aimSun(sun, P.planBounds(S.plan))
@@ -94,7 +96,7 @@ export function rebuild() {
       for (const f of S.project.floors) {
         if (f.id === S.project.currentFloorId) continue
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
-        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext)
       }
       otherFloors.visible = false
       world.add(otherFloors)

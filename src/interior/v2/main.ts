@@ -8,6 +8,7 @@ import { cutawayWalls } from './scene2.ts'
 import { aspectRatio, type VCamera } from './camera.ts'
 import type { Ref } from './app/types.ts'
 import { S } from './app/state.ts'
+import { setWallOpacity } from './app/sceneBoxes.ts'
 import { CAMERA_ENABLED, PILOT_ENABLED } from './app/config.ts'
 import { $ } from './app/dom.ts'
 import { threeCam, frameRect } from './app/threeUtil.ts'
@@ -37,7 +38,7 @@ function setCutawayFor(c: VCamera | null) {
   const hide = c && c.cutaway === 'auto' ? cutawayWalls(S.plan, { x: c.pos.x, y: c.pos.y }) : null
   for (const f of S.wallFades) {
     f.mesh.visible = !hide || !hide.has(f.wallId)
-    ;(f.mesh.material as THREE.MeshStandardMaterial).opacity = 1
+    ;setWallOpacity(f.mesh, 1)
   }
 }
 function frame() {
@@ -75,11 +76,11 @@ function frame() {
         if (dist < -30) f.faded = true
         else if (dist > 30) f.faded = false
         f.mesh.visible = true
-        ;(f.mesh.material as THREE.MeshStandardMaterial).opacity = f.faded ? 0.18 : 1
+        ;setWallOpacity(f.mesh, f.faded ? 0.18 : 1)
       }
     } else {
       orbitPlan.update()
-      for (const f of S.wallFades) { f.mesh.visible = true; (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1 }
+      for (const f of S.wallFades) { f.mesh.visible = true; setWallOpacity(f.mesh, 1) }
     }
     renderer.render(scene, S.camera)
     // 미리보기 창: 고른 카메라 시점 (초당 최대 10번)
@@ -104,7 +105,7 @@ function frame() {
         renderer.render(scene, threeCam(pc, 0, ar))
         renderer.setScissorTest(false)
         helpers.visible = true; gizmoHelper.visible = gv; grid.visible = grv
-        S.wallFades.forEach((f, i) => { f.mesh.visible = fades[i][0]; (f.mesh.material as THREE.MeshStandardMaterial).opacity = fades[i][1] })
+        S.wallFades.forEach((f, i) => { f.mesh.visible = fades[i][0]; setWallOpacity(f.mesh, fades[i][1]) })
       }
     }
   }

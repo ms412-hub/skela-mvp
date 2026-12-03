@@ -1,9 +1,9 @@
 // 보기 전환(평면·3D·걷기·카메라), 화면 맞추기, 크기 조절
-import * as THREE from 'three'
 import * as P from '../../Plan.ts'
 import { walkStart } from '../../unityExport.ts'
 import type { View } from './types.ts'
 import { S } from './state.ts'
+import { setWallOpacity, setWallTransparent } from './sceneBoxes.ts'
 import { EYE, coarse, PILOT_ENABLED } from './config.ts'
 import { attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
 import { crossEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
@@ -80,7 +80,7 @@ export function setView(v: View) {
     S.yaw = Math.atan2(-(start.lookX - start.x), -(start.lookY - start.y))
     S.pitch = -0.08
     applyLook()
-    for (const f of S.wallFades) { (f.mesh.material as THREE.MeshStandardMaterial).opacity = 1; f.mesh.visible = true }
+    for (const f of S.wallFades) { setWallOpacity(f.mesh, 1); f.mesh.visible = true }
   } else if (v !== 'cam') fit()
   if (wasWalk && v !== 'walk') rebuild() // 걷기용 장면을 편집용으로 되돌린다
   // 걷기에서는 벽이 늘 불투명이라 투명 처리(정렬·혼합)를 꺼서 가볍게 한다. 다른 보기(벽이 흐려짐)에서는 다시 켠다
@@ -90,12 +90,9 @@ export function setView(v: View) {
   renderPanels()
 }
 export function setWallBlend(on: boolean) {
-  for (const f of S.wallFades) {
-    const m = f.mesh.material as THREE.MeshStandardMaterial
-    if (m.transparent === on) continue
-    m.transparent = on; m.depthWrite = true; m.needsUpdate = true
-  }
+  for (const f of S.wallFades) setWallTransparent(f.mesh, on)
 }
+
 export function applyLook() { persp.rotation.set(S.pitch, S.yaw, 0, 'YXZ') }
 export function blocked(x: number, z: number): boolean {
   for (const w of S.wallSolids) {
