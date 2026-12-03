@@ -8,14 +8,19 @@ import type { Sel, Tool, View } from './types.ts'
 import type { WallFade, DoorLeaf } from './sceneBoxes.ts'
 import type { Solid } from '../arrival.ts'
 import { STORE_KEY, coarse } from './config.ts'
+import { browserKV, ensureLibrary, loadBuilding } from '../library.ts'
 
-function loadSaved(): PR.Project | null {
-  try { const raw = localStorage.getItem(STORE_KEY); return raw ? PR.fromAnyFile(JSON.parse(raw)).project : null } catch { return null }
+// 건물 목록에서 마지막으로 열었던 건물을 연다. 목록이 처음이면 예전 한 건물 저장분(STORE_KEY)을 첫 건물로 옮긴다
+export const kv = browserKV()
+function legacy(): PR.Project | null {
+  try { const raw = kv.get(STORE_KEY); return raw ? PR.fromAnyFile(JSON.parse(raw)).project : null } catch { return null }
 }
-const project0: PR.Project = loadSaved() ?? sampleProject()
+const building0 = ensureLibrary(kv, legacy, sampleProject, 'apartment', Date.now())
+const project0: PR.Project = loadBuilding(kv, building0) ?? sampleProject()
 
 export const S = {
   /* 편집 대상 */
+  buildingId: building0, // 건물 목록에서 지금 연 건물
   project: project0,
   plan: PR.currentFloor(project0).plan as Plan,
   sel: null as Sel,

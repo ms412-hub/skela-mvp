@@ -6,7 +6,8 @@ export function layoutHtml(): string {
   return `
 <div class="rs">
   <header class="rs-top">
-    <div class="rs-brand">Skela Room <span class="rs-badge">v2 시제품</span> <small>${CAMERA_ENABLED ? "층 · 카메라 · 내보내기" : "층 · 내보내기"}</small></div>
+    <button class="rs-btn" id="rs-home-btn" title="건물 목록으로 (건물마다 따로 저장돼요)">☰ 건물 목록</button>
+    <div class="rs-brand">Skela Room <span class="rs-badge" id="rs-bname-badge">v2 시제품</span> <small id="rs-bname"></small></div>
     <div class="rs-seg" role="group" aria-label="보기">
       <button data-view="plan">평면</button><button data-view="3d">3D</button><button data-view="walk">걷기</button>
     </div>

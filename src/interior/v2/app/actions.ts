@@ -22,6 +22,7 @@ import { renderPanels } from './panels.ts'
 import { commitPilotSoon, goToCameraFloor, grabCurrentView, lookThrough, newCamera, pilotZoom, setPreview, shoot } from './cameras.ts'
 import { fpsEl, root, viewEl } from './elements.ts'
 import { interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
+import type { RoofKind } from '../roof.ts'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -92,6 +93,8 @@ export function onField(id: string, raw: string, checked: boolean) {
   if (id === 'p-floor') return commit({ ...S.plan, floorColor: raw })
   if (id === 'p-wall') return commit({ ...S.plan, wallColor: raw })
   if (id === 'pj-ext') return commitProject({ ...S.project, exteriorColor: raw })
+  if (id === 'pj-roof') return commitProject({ ...S.project, roof: { kind: raw as RoofKind, color: S.project.roof?.color ?? '#6b4a3a' } })
+  if (id === 'pj-roofc') return commitProject({ ...S.project, roof: { kind: S.project.roof?.kind ?? 'gable', color: raw } })
   const s = S.sel
   if (!s) return
   if (s.kind === 'camera') {
@@ -203,7 +206,7 @@ export function initActions() {
   
   window.addEventListener('keydown', (e) => {
     const tag = (e.target as HTMLElement).tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.querySelector('.rs-modal')) return
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.querySelector('.rs-modal, .rs-home:not([hidden])')) return
     const k = e.key.toLowerCase()
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return }

@@ -4,9 +4,10 @@ import type { Plan } from '../Plan.ts'
 import { emptyPlan, fromPlanFile, nextId, toPlanFile } from '../Plan.ts'
 import { MAX_CAMERAS, sanitizeCamera, type VCamera } from './camera.ts'
 import { withoutExteriorDoors } from './house.ts'
+import { sanitizeRoof, type Roof } from './roof.ts'
 
 export type Floor = { id: string; name: string; plan: Plan }
-export type Project = { name: string; floorGap: number; currentFloorId: string; floors: Floor[]; cameras: VCamera[]; exteriorColor?: string }
+export type Project = { name: string; floorGap: number; currentFloorId: string; floors: Floor[]; cameras: VCamera[]; exteriorColor?: string; roof?: Roof }
 // 집 바깥벽 색: 따로 정하지 않았으면 1층 벽 색을 따른다
 export const exteriorColor = (p: Project): string => p.exteriorColor ?? p.floors[0]?.plan.wallColor ?? '#e9e6df'
 export type ProjectFile = { format: 'skela-room-project'; version: 2; project: Project }
@@ -99,6 +100,7 @@ export function fromAnyFile(json: unknown): { project: Project; migrated: boolea
       floorGap: Number.isFinite(raw.floorGap) && raw.floorGap > 0 ? raw.floorGap : FLOOR_GAP,
       currentFloorId: ids.includes(raw.currentFloorId) ? raw.currentFloorId : ids[0],
       floors, cameras,
+      ...(sanitizeRoof((raw as { roof?: unknown }).roof) ? { roof: sanitizeRoof((raw as { roof?: unknown }).roof) } : {}),
       ...(typeof (raw as { exteriorColor?: unknown }).exteriorColor === 'string' && /^#[0-9a-f]{6}$/i.test((raw as { exteriorColor: string }).exteriorColor) ? { exteriorColor: (raw as { exteriorColor: string }).exteriorColor } : {}),
     },
     migrated: false,

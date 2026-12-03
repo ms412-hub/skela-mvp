@@ -12,6 +12,7 @@ import { FORMAT_NAME, fname } from './labels.ts'
 import { findSel, floorName, hist } from './store.ts'
 import { root, viewEl } from './elements.ts'
 import { editable, renderHint } from './input.ts'
+import { ROOF_KINDS } from '../roof.ts'
 
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
@@ -120,7 +121,10 @@ export function renderInspector() {
         <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
         <div class="rs-field"><label for="p-wall">벽색 (이 층 실내)</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
         <div class="rs-field"><label for="pj-ext">바깥벽색 (집 전체)</label><input type="color" id="pj-ext" value="${PR.exteriorColor(S.project)}" /></div>
+        <div class="rs-field"><label for="pj-roof">지붕</label><select id="pj-roof">${ROOF_KINDS.map((r) => opt(r.id, r.label, S.project.roof?.kind ?? 'none')).join('')}</select></div>
+        <div class="rs-field"><label for="pj-roofc">지붕색</label><input type="color" id="pj-roofc" value="${S.project.roof?.color ?? '#6b4a3a'}" ${(S.project.roof?.kind ?? 'none') === 'none' ? 'disabled' : ''} /></div>
       </div>
+      <p class="rs-note">지붕은 <b>쌓아 보기</b>와 걷기에서 집 밖으로 나갔을 때 보여요.</p>
       <div class="rs-stat"><span>이 층 바깥 크기</span><b>${((b.x1 - b.x0) / 100).toFixed(1)} × ${((b.y1 - b.y0) / 100).toFixed(1)} m</b></div>
       <div class="rs-stat"><span>이 층 넓이 (대략)</span><b>${m2.toFixed(1)} m² · ${(m2 / 3.3058).toFixed(1)}평</b></div>
       <div class="rs-stat"><span>${CAMERA_ENABLED ? '층 · 카메라' : '층'}</span><b>${S.project.floors.length}개${CAMERA_ENABLED ? ` · ${S.project.cameras.length}개` : ''}</b></div>
@@ -134,6 +138,7 @@ export function renderInspector() {
 }
 
 export function renderPanels() {
+  $('rs-bname').textContent = S.project.name // 지금 연 건물 이름
   renderFloors()
   renderCams()
   renderTree()

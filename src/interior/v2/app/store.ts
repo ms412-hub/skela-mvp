@@ -5,7 +5,8 @@ import { type FurnitureV2 } from '../scene2.ts'
 import * as PR from '../project.ts'
 import type { Sel } from './types.ts'
 import { S } from './state.ts'
-import { STORE_KEY } from './config.ts'
+import { kv } from './state.ts'
+import { saveBuilding } from '../library.ts'
 import { cloneCam, updateCamHelpers } from './cameras.ts'
 import { applyHighlight, attachGizmo, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
@@ -14,7 +15,9 @@ import { fit } from './view.ts'
 
 /* ───── 상태 ───── */
 
-export const hist = createHistory<PR.Project>(S.project)
+export let hist = createHistory<PR.Project>(S.project)
+// 다른 건물을 열면 되돌리기 기록을 새로 시작한다(건물끼리 섞이지 않게)
+export function resetHistory(p: PR.Project) { hist = createHistory<PR.Project>(p) }
 
 export const syncPlan = () => { S.plan = PR.currentFloor(S.project).plan }
 export const camById = (id: string) => S.project.cameras.find((c) => c.id === id)
@@ -28,7 +31,7 @@ export function commitProject(next: PR.Project) {
 }
 export const commit = (next: Plan) => commitProject(PR.setFloorPlan(S.project, S.project.currentFloorId, next))
 export function changed() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(PR.toProjectFile(S.project))) } catch { /* 저장 불가면 넘어간다 */ }
+  saveBuilding(kv, S.buildingId, S.project, Date.now()) // 건물 목록의 이 건물에 저장
   // 카메라로 보는 중이면 속성 변경·되돌리기를 조종 중인 사본에도 반영
   if (S.view === 'cam' && S.camView && !S.pilotDirty) { const c = camById(S.camView); if (c) S.pilot = cloneCam(c) }
   rebuild()

@@ -28,6 +28,7 @@ import { initWalk } from './app/walk.ts'
 import { initCameras } from './app/cameras.ts'
 import { initPanels } from './app/panels.ts'
 import { initActions } from './app/actions.ts'
+import { initHome, openHome, openBuilding } from './app/home.ts'
 import '../studio/studio.css'
 import './v2.css'
 
@@ -119,6 +120,7 @@ initWalk()
 initCameras()
 initPanels()
 initActions()
+initHome()
 initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView })
 initDownloads()
 
@@ -149,6 +151,6 @@ function camScreen(id: string) {
     const fwd = new THREE.Vector3(-Math.sin(S.yaw), 0, -Math.cos(S.yaw)); aim.set(persp.position.clone().setY(100), fwd); aim.far = 3000
     const hh = aim.intersectObjects(world.children, true).find((x) => (x.object as THREE.Mesh).isMesh)
     return { floor: floorId, type, hasStair: !!stairOf(S.plan, type), stair: f ? { x: f.x, y: f.y, rot: f.rot } : null, pos: { x: Math.round(persp.position.x), z: Math.round(persp.position.z) }, yawDeg: Math.round(THREE.MathUtils.radToDeg(S.yaw)), usedFallback: Math.hypot(persp.position.x - ws.x, persp.position.z - ws.y) < 2, wallAheadCm: hh ? Math.round(hh.distance) : null, lookHit: h ? { d: Math.round(h.distance), ref: (h.object.userData.ref as Ref | undefined)?.kind } : null }
-  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), otherFloorsVisible: () => !!otherFloors?.visible, bounds: () => P.planBounds(S.plan), walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
+  }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), otherFloorsVisible: () => !!otherFloors?.visible, bounds: () => P.planBounds(S.plan), openHome, openBuilding, buildingId: () => S.buildingId, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
   doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
 

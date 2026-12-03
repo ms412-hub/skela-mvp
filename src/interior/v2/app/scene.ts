@@ -16,6 +16,7 @@ import { activeOrbit, setWallBlend } from './view.ts'
 import { updateCamHelpers } from './cameras.ts'
 import { commit } from './store.ts'
 import { wallsToFloorGap } from '../house.ts'
+import { buildRoof } from './roofMesh.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -79,11 +80,13 @@ export function rebuild() {
   const ext = { color: PR.exteriorColor(S.project) }
   if (S.stack) {
     S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    const rf = buildRoof(S.project)
+    if (rf) world.add(rf)
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
     aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, S.project.floors.length * S.project.floorGap)
   } else {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
-    const walkMulti = S.view === 'walk' && S.project.floors.length > 1
+    const walkMulti = S.view === 'walk' && (S.project.floors.length > 1 || (S.project.roof?.kind ?? 'none') !== 'none')
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
     const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
@@ -98,6 +101,8 @@ export function rebuild() {
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
         addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext)
       }
+      const rf = buildRoof(S.project, base)
+      if (rf) otherFloors.add(rf)
       otherFloors.visible = false
       world.add(otherFloors)
     }
