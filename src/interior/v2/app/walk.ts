@@ -21,7 +21,9 @@ import { furnitureBlocks } from '../placement.ts'
 /* ───── 걷기 ───── */
 export const keys = new Set<string>(), padHeld = new Set<string>()
 // 1층에서 집 밖에 나가면 다른 층들을 보여 준다(밖에서 집 전체가 보이게). 몇 프레임마다 한 번만 판정
-let outTick = 0, wasOut = false, outTold = false
+// 밖 안내는 한 번 본 뒤로 다시 띄우지 않는다(아래 안내줄에 H 키가 늘 적혀 있다)
+const OUT_TOLD_KEY = 'skela-room-v2-out-told'
+let outTick = 0, wasOut = false, outTold = (() => { try { return localStorage.getItem(OUT_TOLD_KEY) === '1' } catch { return false } })()
 // 건물 바깥 테두리에서 얼마나 떨어졌는지(cm, 안쪽이면 0)
 export function distFromHouse(x: number, z: number) {
   const b = P.planBounds(S.plan)
@@ -35,7 +37,7 @@ export function updateOutside() {
   const out = !floorAt(-1) && isOutside(S.plan, { x: p.x, y: p.z })
   if (out !== wasOut) {
     wasOut = out
-    if (out && !outTold) { outTold = true; toast(coarse ? '집 밖이에요. 화면을 끌어 건물을 찾아요.' : '집 밖이에요. H 키를 누르면 건물 쪽으로 돌아봐요.') }
+    if (out && !outTold) { outTold = true; try { localStorage.setItem(OUT_TOLD_KEY, '1') } catch { /* 저장 못 해도 이번엔 한 번만 */ } toast(coarse ? '집 밖이에요. 화면을 끌어 건물을 찾아요.' : '집 밖이에요. H 키를 누르면 건물 쪽으로 돌아봐요.') }
   }
   // 장면을 다시 만들면 다른 층 묶음도 새로 생기므로 보임 상태를 직접 맞춘다
   if (otherFloors && otherFloors.visible !== out) { otherFloors.visible = out; renderer.shadowMap.needsUpdate = true }
