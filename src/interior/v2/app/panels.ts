@@ -1,0 +1,161 @@
+// 왼쪽·오른쪽 패널 그리기
+import type { Opening, Wall } from '../../Plan.ts'
+import * as P from '../../Plan.ts'
+import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, type Category } from '../catalog2.ts'
+import { isVisible, type FurnitureV2 } from '../scene2.ts'
+import { ASPECTS, PRESETS, PRESET_ORDER, type OutFormat, type SizeName, type VCamera } from '../camera.ts'
+import * as PR from '../project.ts'
+import { S } from './state.ts'
+import { CAMERA_ENABLED, SHUTTER_ENABLED } from './config.ts'
+import { $, esc, num, opt, check } from './dom.ts'
+import { FORMAT_NAME, fname } from './labels.ts'
+import { findSel, floorName, hist } from './store.ts'
+import { root, viewEl } from './elements.ts'
+import { editable, renderHint } from './input.ts'
+
+/* ───── 패널 ───── */
+export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
+
+export function renderFloors() {
+  const tabs = S.project.floors.map((f) => `<button data-floor="${f.id}" aria-pressed="${!S.stack && f.id === S.project.currentFloorId}">${esc(f.name)}</button>`).join('')
+  $('rs-floors').innerHTML = tabs + `<span class="sep"></span><button data-act="addfloor" title="층 추가">+</button><button data-act="stack" aria-pressed="${S.stack}" title="모든 층 쌓아 보기">쌓아 보기</button>`
+  const n = S.project.floors.length
+  $('rs-floorlist').innerHTML = [...S.project.floors].reverse().map((f) => {
+    const i = S.project.floors.indexOf(f)
+    return `<li><button data-floor="${f.id}" aria-current="${f.id === S.project.currentFloorId}" title="바닥 높이 ${PR.floorElevation(S.project, f.id)}cm">${esc(f.name)}<span>가구 ${f.plan.furniture.length}</span></button>` +
+      `<button class="mini" data-floorup="${f.id}" ${i === n - 1 ? 'disabled' : ''} title="위로">↑</button><button class="mini" data-floordown="${f.id}" ${i === 0 ? 'disabled' : ''} title="아래로">↓</button>` +
+      `<button class="mini" data-floordup="${f.id}" title="복제">⧉</button><button class="mini" data-floordel="${f.id}" ${n <= 1 ? 'disabled' : ''} title="삭제">✕</button></li>`
+  }).join('')
+}
+export function renderCams() {
+  if (!CAMERA_ENABLED) return
+  const cur = (id: string) => String(S.sel?.kind === 'camera' && S.sel.id === id)
+  $('rs-camlist').innerHTML = S.project.cameras.length
+    ? S.project.cameras.map((c) => `<li><button data-pick="camera:${c.id}" aria-current="${cur(c.id)}">${esc(c.name)}<span class="tag">${floorName(c.floorId)} · ${PRESETS[c.preset].label}</span></button></li>`).join('')
+    : '<li class="rs-note">위 버튼으로 촬영용 카메라를 만들어요.</li>'
+}
+export function renderTree() {
+  const cur = (k: string, id: string) => (S.sel?.kind === k && S.sel.id === id ? 'true' : 'false')
+  const furn = (S.plan.furniture as FurnitureV2[]).map((f) => `<li><button data-pick="furniture:${f.id}" aria-current="${cur('furniture', f.id)}" class="${isVisible(f) ? '' : 'dim'}">${esc(fname(f))}${f.locked ? ' 🔒' : ''}<span>${isVisible(f) ? `${f.w}×${f.d}` : '숨김'}</span></button></li>`).join('')
+  const walls = S.plan.walls.map((w, i) => `<li><button data-pick="wall:${w.id}" aria-current="${cur('wall', w.id)}">벽 ${i + 1}<span>${Math.round(P.wallLength(w))} cm</span></button></li>`).join('')
+  const ops = S.plan.openings.map((o) => `<li><button data-pick="opening:${o.id}" aria-current="${cur('opening', o.id)}">${o.kind === 'door' ? '문' : '창문'} · 벽 ${wallNo(o.wallId)}<span>${o.width} cm</span></button></li>`).join('')
+  $('rs-tree').innerHTML = `<li class="grp">가구 ${S.plan.furniture.length}</li>${furn || '<li class="rs-note">가구 넣기에서 골라 넣어요.</li>'}<li class="grp">벽 ${S.plan.walls.length}</li>${walls}<li class="grp">문 · 창문 ${S.plan.openings.length}</li>${ops}`
+}
+
+
+export function renderInspector() {
+  const el = $('rs-right')
+  const cur = S.sel && findSel(S.sel)
+  if (S.sel?.kind === 'camera' && cur) {
+    const c = cur as VCamera
+    el.innerHTML = `<section class="rs-sec">
+      <h2>카메라</h2><p class="rs-title">${esc(c.name)}</p><p class="rs-sub">${PRESETS[c.preset].label} · ${floorName(c.floorId)} · 단위 cm</p>
+      <div class="rs-fields">
+        <div class="rs-field wide"><label for="c-name">이름</label><input type="text" id="c-name" value="${esc(c.name)}" /></div>
+        <div class="rs-field"><label for="c-proj">투영</label><select id="c-proj">${opt('perspective', '원근', c.projection)}${opt('orthographic', '직교', c.projection)}</select></div>
+        ${c.projection === 'perspective' ? num('c-fov', '화각 (°)', c.fovDeg, 'min="20" max="100" step="5"') : num('c-span', '보이는 세로 (cm)', c.orthoSpan, 'min="50" step="50"')}
+        <div class="rs-field"><label for="c-aspect">비율</label><select id="c-aspect">${ASPECTS.map((a) => opt(a, a, c.aspect)).join('')}</select></div>
+        <div class="rs-field"><label for="c-cut">앞쪽 벽</label><select id="c-cut">${opt('auto', '자동 숨김', c.cutaway)}${opt('none', '그대로', c.cutaway)}</select></div>
+        ${num('c-x', '카메라 X', c.pos.x, 'step="10"')}${num('c-y', '카메라 Y', c.pos.y, 'step="10"')}
+        ${num('c-h', '카메라 높이', c.pos.h, 'step="10"')}${num('c-th', '보는 점 높이', c.target.h, 'step="10"')}
+        ${num('c-tx', '보는 점 X', c.target.x, 'step="10"')}${num('c-ty', '보는 점 Y', c.target.y, 'step="10"')}
+      </div>
+      <p class="rs-note">3D·평면 화면에서 <b>카메라 몸통</b>을 끌면 자리가, <b>동그란 점</b>(카메라 앞)을 끌면 보는 곳이 바뀌어요.</p>
+      <div class="rs-row">
+        <button class="rs-btn primary" data-act="camlook">카메라로 보기</button><button class="rs-btn" data-act="campreview">${S.previewOn ? '미리보기 끄기' : '미리보기 켜기'}</button>
+        <button class="rs-btn" data-act="camgrab" ${S.view === 'cam' ? 'disabled title="3D·평면·걷기 보기에서 쓸 수 있어요"' : ''}>현재 시점으로 덮어쓰기</button>
+        <button class="rs-btn" data-act="camfit">방에 다시 맞추기</button>
+      </div>
+    </section>
+    <section class="rs-sec">
+      <h2>이 카메라로 내보내기</h2>
+      <div class="rs-fields">
+        <div class="rs-field"><label for="c-fmt">형식</label><select id="c-fmt">${(Object.keys(FORMAT_NAME) as OutFormat[]).map((f) => opt(f, FORMAT_NAME[f], c.output.format)).join('')}</select></div>
+        <div class="rs-field"><label for="c-size">크기</label><select id="c-size">${(['HD', 'FHD', 'QHD', '4K'] as SizeName[]).map((s) => opt(s, s, c.output.size)).join('')}</select></div>
+        <div class="rs-field wide">${check('c-trans', '투명 배경', c.output.transparent, c.output.format === 'jpg')}</div>
+      </div>
+      <div class="rs-row"><button class="rs-btn primary" data-act="camexport">이미지 만들기</button><button class="rs-btn danger" data-act="del">카메라 삭제</button></div>
+    </section>`
+  } else if (S.sel?.kind === 'furniture' && cur) {
+    const f = cur as FurnitureV2
+    const t = furnitureTypeV2(f.type)
+    el.innerHTML = `<section class="rs-sec">
+      <h2>속성</h2><p class="rs-title">${esc(fname(f))}</p><p class="rs-sub">${t ? CATEGORY_NAME[t.category] : ''} · 기본 무료 팩 · 단위 cm</p>
+      <div class="rs-fields">
+        ${num('f-w', '가로', f.w, 'min="5" step="5"')}${num('f-d', '깊이', f.d, 'min="5" step="5"')}
+        ${num('f-h', '높이', f.h, 'min="1" step="5"')}${num('f-rot', '회전 (°)', f.rot, 'step="15"')}
+        ${num('f-x', '위치 X', f.x, 'step="5"')}${num('f-y', '위치 Y', f.y, 'step="5"')}
+        <div class="rs-field wide"><label for="f-color">색</label><input type="color" id="f-color" value="${f.color}" /></div>
+      </div>
+      <div>${check('f-visible', '보이기', isVisible(f))}${check('f-locked', '잠금 (옮기기·삭제 막기)', !!f.locked)}${check('f-exportable', '내보내기에 포함', f.exportable !== false)}</div>
+      <div class="rs-row">
+        <button class="rs-btn" data-act="rot90" ${f.locked ? 'disabled' : ''}>90° 돌리기</button>
+        <button class="rs-btn" data-act="dup">복제</button>
+        <button class="rs-btn" data-act="sprite">스프라이트</button>
+        <button class="rs-btn danger" data-act="del" ${f.locked ? 'disabled' : ''}>삭제</button>
+      </div></section>`
+  } else if (S.sel?.kind === 'wall' && cur) {
+    const w = cur as Wall
+    el.innerHTML = `<section class="rs-sec">
+      <h2>속성</h2><p class="rs-title">벽 ${wallNo(w.id)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 단위 cm</p>
+      <div class="rs-fields">${num('w-len', '길이', P.wallLength(w), 'min="20" step="10"')}${num('w-h', '높이', w.height, 'min="50" step="10"')}${num('w-t', '두께', w.thickness, 'min="2" step="1"')}</div>
+      <div class="rs-row"><button class="rs-btn" data-act="adddoor">문 넣기</button><button class="rs-btn" data-act="addwin">창문 넣기</button><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
+  } else if (S.sel?.kind === 'opening' && cur) {
+    const o = cur as Opening
+    el.innerHTML = `<section class="rs-sec">
+      <h2>속성</h2><p class="rs-title">${o.kind === 'door' ? '문' : '창문'}</p><p class="rs-sub">벽 ${wallNo(o.wallId)} · 단위 cm</p>
+      <div class="rs-fields">${num('o-w', '폭', o.width, 'min="30" step="10"')}${num('o-h', '높이', o.height, 'min="30" step="5"')}${o.kind === 'window' ? num('o-sill', '바닥에서', o.sill, 'min="0" step="5"') : ''}
+        <div class="rs-field wide"><label for="o-t">벽 위 위치</label><input type="range" id="o-t" min="0" max="1" step="0.01" value="${o.t}" /></div></div>
+      <div class="rs-row"><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
+  } else {
+    const b = P.planBounds(S.plan)
+    const m2 = ((b.x1 - b.x0) * (b.y1 - b.y0)) / 10000
+    const fl = PR.currentFloor(S.project)
+    el.innerHTML = `<section class="rs-sec">
+      <h2>프로젝트</h2>
+      <div class="rs-fields">
+        <div class="rs-field wide"><label for="pj-name">프로젝트 이름</label><input type="text" id="pj-name" value="${esc(S.project.name)}" /></div>
+        <div class="rs-field"><label for="fl-name">이 층 이름</label><input type="text" id="fl-name" value="${esc(fl.name)}" /></div>
+        ${num('pj-gap', '층 간격 (cm)', S.project.floorGap, 'min="200" step="10"')}
+        <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
+        <div class="rs-field"><label for="p-wall">벽색</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
+      </div>
+      <div class="rs-stat"><span>이 층 바깥 크기</span><b>${((b.x1 - b.x0) / 100).toFixed(1)} × ${((b.y1 - b.y0) / 100).toFixed(1)} m</b></div>
+      <div class="rs-stat"><span>이 층 넓이 (대략)</span><b>${m2.toFixed(1)} m² · ${(m2 / 3.3058).toFixed(1)}평</b></div>
+      <div class="rs-stat"><span>${CAMERA_ENABLED ? '층 · 카메라' : '층'}</span><b>${S.project.floors.length}개${CAMERA_ENABLED ? ` · ${S.project.cameras.length}개` : ''}</b></div>
+    </section>
+    <section class="rs-sec">
+      <h2>v2 시제품에서 해볼 것</h2>
+      <p class="rs-note">1. 화면 위 <b>1F · 2F</b> 탭으로 층을 바꾸고, <b>쌓아 보기</b>로 전체를 봐요.<br />${CAMERA_ENABLED ? '2. 왼쪽 <b>카메라</b>를 고르면 오른쪽 아래에 미리보기가 떠요. <b>카메라로 보기</b>로 찍힐 화면을 확인해요.<br />3' : '2'}. 위 <b>내보내기</b>에서 이미지(지금 3D 화면)·스프라이트·GLB/OBJ를 만들어요.</p>
+      <p class="rs-note">내보낸 파일은 저장 버튼으로 받아요(확인 창이 떠요). 3D 파일과 스프라이트 묶음은 ZIP으로 저장돼요.</p>
+    </section>`
+  }
+}
+
+export function renderPanels() {
+  renderFloors()
+  renderCams()
+  renderTree()
+  renderInspector()
+  ;($('rs-undo') as HTMLButtonElement).disabled = !hist.canUndo()
+  ;($('rs-redo') as HTMLButtonElement).disabled = !hist.canRedo()
+  root.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === S.view)))
+  viewEl.querySelectorAll<HTMLButtonElement>('[data-gizmo]').forEach((b) => b.setAttribute('aria-pressed', String(S.gizmoOn && b.dataset.gizmo === S.gizmoMode)))
+  ;($('rs-tools') as HTMLElement).hidden = !editable() || S.view === 'walk'
+  $('rs-floors').hidden = S.view === 'cam' // 카메라로 보는 동안은 층 탭을 숨겨 버튼과 겹치지 않게
+  const sh = $('rs-shutter')
+  sh.dataset.mode = S.view
+  sh.hidden = S.stack || !CAMERA_ENABLED || !SHUTTER_ENABLED
+  renderHint()
+}
+
+// 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다
+export function initPanels() {
+  
+  {
+    const cats: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
+    $('rs-cat').innerHTML = cats.map((c) => `<h3>${CATEGORY_NAME[c]}</h3>` + CATALOG_V2.filter((t) => t.category === c).map((t) => `<button data-add="${t.id}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('')).join('')
+    if (CAMERA_ENABLED) $('rs-presets').innerHTML = PRESET_ORDER.map((p) => `<button data-newcam="${p}">+ ${PRESETS[p].label}</button>`).join('') + `<button data-newcam="current">+ 현재 시점</button>`
+  }
+}
+

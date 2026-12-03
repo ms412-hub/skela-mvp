@@ -1,0 +1,129 @@
+// three.js 편집 장면: 렌더러, 조명, 편집 카메라, 궤도 조작, 기즈모, 장면 다시 만들기, 강조
+import * as THREE from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
+import * as P from '../../Plan.ts'
+import { buildBoxesV2, type FurnitureV2 } from '../scene2.ts'
+import * as PR from '../project.ts'
+import type { Ref } from './types.ts'
+import { S } from './state.ts'
+import { MOVE_SNAP } from './config.ts'
+import { cssVar } from './dom.ts'
+import { addLights, aimSun, disposeGroup } from './threeUtil.ts'
+import { addBoxes } from './sceneBoxes.ts'
+import { viewEl } from './elements.ts'
+import { activeOrbit, setWallBlend } from './view.ts'
+import { updateCamHelpers } from './cameras.ts'
+import { commit } from './store.ts'
+
+/* ───── three.js 편집 장면 ───── */
+export const renderer = new THREE.WebGLRenderer({ antialias: true })
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFSoftShadowMap
+viewEl.prepend(renderer.domElement)
+export const scene = new THREE.Scene()
+export function applyTheme() { scene.background = new THREE.Color(cssVar('--viewport')) }
+applyTheme()
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+
+export const sun = addLights(scene)
+
+export const persp = new THREE.PerspectiveCamera(50, 1, 10, 30000)
+export const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000)
+S.camera = persp
+export const orbit3d = new OrbitControls(persp, renderer.domElement)
+orbit3d.enableDamping = true
+orbit3d.maxPolarAngle = Math.PI * 0.49
+orbit3d.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+export const orbitPlan = new OrbitControls(ortho, renderer.domElement)
+orbitPlan.enableRotate = false
+orbitPlan.screenSpacePanning = true
+orbitPlan.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+orbitPlan.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }
+orbitPlan.enabled = false
+
+export const gizmo = new TransformControls(persp, renderer.domElement)
+gizmo.setTranslationSnap(MOVE_SNAP)
+gizmo.setRotationSnap(THREE.MathUtils.degToRad(15))
+gizmo.setSize(0.8)
+export const gizmoHelper = gizmo.getHelper()
+scene.add(gizmoHelper)
+gizmo.addEventListener('dragging-changed', (e) => {
+  const dragging = (e as unknown as { value: boolean }).value
+  activeOrbit().enabled = !dragging
+  if (!dragging) commitGizmo()
+})
+
+export const world = new THREE.Group()
+scene.add(world)
+export const helpers = new THREE.Group() // 카메라 아이콘: 편집 화면에만, 내보내기에는 없다
+scene.add(helpers)
+export const furnGroups = new Map<string, THREE.Group>()
+// 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
+export const DOOR_OPEN_DIST = 130 // cm: 이 안으로 오면 열린다
+export const DOOR_OPEN_ANGLE = (85 * Math.PI) / 180
+
+
+export function rebuild() {
+  renderer.shadowMap.needsUpdate = true
+  if (gizmo.object) gizmo.detach()
+  disposeGroup(world)
+  furnGroups.clear()
+  S.wallFades = []
+  S.wallSolids = []
+  S.doorLeaves = []
+  if (S.stack) {
+    S.project.floors.forEach((f) => addBoxes(world, f.plan, buildBoxesV2(f.plan), PR.floorElevation(S.project, f.id), false))
+    const all = S.project.floors.map((f) => P.planBounds(f.plan))
+    aimSun(sun, { x0: Math.min(...all.map((b) => b.x0)), y0: Math.min(...all.map((b) => b.y0)), x1: Math.max(...all.map((b) => b.x1)), y1: Math.max(...all.map((b) => b.y1)) }, S.project.floors.length * S.project.floorGap)
+  } else {
+    const built = addBoxes(world, S.plan, buildBoxesV2(S.plan), 0, true)
+    built.furn.forEach((g, id) => furnGroups.set(id, g))
+    S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
+    aimSun(sun, P.planBounds(S.plan))
+  }
+  const b = P.planBounds(S.plan)
+  grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
+  if (S.view === 'walk') setWallBlend(false)
+  applyHighlight()
+  attachGizmo()
+  updateCamHelpers()
+}
+
+export const grid = new THREE.GridHelper(4000, 80, 0x7a857f, 0x9aa39e)
+;(grid.material as THREE.Material).transparent = true
+;(grid.material as THREE.Material).opacity = 0.35
+scene.add(grid)
+
+export function applyHighlight() {
+  const accent = new THREE.Color(cssVar('--accent'))
+  world.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    const ref = m.userData.ref as Ref | undefined
+    const on = !!S.sel && !!ref && ref.kind === S.sel.kind && ref.id === S.sel.id
+    const mat = m.material as THREE.MeshStandardMaterial
+    mat.emissive = on ? accent : new THREE.Color(0x000000)
+    mat.emissiveIntensity = on ? 0.45 : 0
+  })
+}
+
+export const isLocked = (id: string) => (S.plan.furniture.find((f) => f.id === id) as FurnitureV2 | undefined)?.locked === true
+export function attachGizmo() {
+  const g = S.sel?.kind === 'furniture' && !isLocked(S.sel.id) ? furnGroups.get(S.sel.id) : undefined
+  if (!g || !S.gizmoOn || S.view === 'walk' || S.view === 'cam' || S.stack) { if (gizmo.object) gizmo.detach(); return }
+  gizmo.camera = S.camera
+  gizmo.setMode(S.gizmoMode)
+  gizmo.showX = gizmo.showZ = S.gizmoMode === 'translate'
+  gizmo.showY = S.gizmoMode === 'rotate'
+  gizmo.attach(g)
+}
+export const normDeg = (d: number) => ((d % 360) + 360) % 360
+export function commitGizmo() {
+  if (S.sel?.kind !== 'furniture') return
+  const g = furnGroups.get(S.sel.id)
+  if (!g) return
+  commit(P.updateFurniture(S.plan, S.sel.id, { x: Math.round(g.position.x), y: Math.round(g.position.z), rot: normDeg(Math.round(-THREE.MathUtils.radToDeg(g.rotation.y))) }))
+}
