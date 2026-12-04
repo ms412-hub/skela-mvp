@@ -163,3 +163,25 @@ html:root[data-ab-theme="dark"] {
 .rs-drawtools button { border: 0; background: transparent; border-radius: 6px; padding: 5px 9px; min-height: 30px; display: flex; gap: 6px; align-items: center; color: var(--ink); }
 .rs-drawtools button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .rs-drawtools kbd { font-family: var(--font-num); font-size: 10px; opacity: 0.6; }
+
+/* 하우징 시험판: 시간대 조명, 손님 부탁 */
+.rs-tod { position: absolute; right: 10px; top: 52px; display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px; z-index: 2; }
+.rs-tod[hidden] { display: none; }
+.rs-tod button { border: 0; background: transparent; border-radius: 6px; padding: 5px 9px; min-height: 30px; color: var(--ink); white-space: nowrap; font: inherit; font-size: 12.5px; cursor: pointer; }
+.rs-tod button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.rs-mission h2 { display: flex; align-items: center; gap: 6px; }
+.rs-mprog { font-size: 12px; color: var(--accent); font-weight: 700; }
+.rs-mtoggle { margin-left: auto; border: 0; background: transparent; color: var(--muted, inherit); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.rs-mbar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 2px 0 8px; }
+.rs-mbar span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+.rs-mask { font-size: 12.5px; line-height: 1.45; margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+.rs-msteps { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rs-msteps li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; padding: 4px 6px; border-radius: 6px; }
+.rs-msteps li .ck { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+.rs-msteps li.done { opacity: 0.6; }
+.rs-msteps li.done .ck { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.rs-msteps li.next { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rs-msteps li.next .ck { border-color: var(--accent); }
+.rs-msteps small { display: block; font-size: 12px; opacity: 0.85; margin-top: 2px; }
+.rs-mdone { font-size: 13px; font-weight: 700; color: var(--accent); margin: 0 0 8px; }
+.rs-mfloor { font-size: 11px; font-weight: 500; opacity: 0.7; }

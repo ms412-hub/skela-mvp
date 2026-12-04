@@ -15,6 +15,7 @@ import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
 import { annoLabel, syncCad } from './cadView.ts'
+import { syncHousing } from './housingUi.ts'
 
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
@@ -171,6 +172,7 @@ export function renderPanels() {
   renderHint()
   syncDrawingsUi()
   syncCad()
+  syncHousing()
 }
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다

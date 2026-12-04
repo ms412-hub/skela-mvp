@@ -20,6 +20,7 @@ import { buildRoof } from './roofMesh.ts'
 import { isFree, snapToWall, walkSolids } from '../placement.ts'
 import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
+import { TIMES, sunOffset } from '../housing.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
@@ -30,16 +31,38 @@ viewEl.prepend(renderer.domElement)
 export const scene = new THREE.Scene()
 // 걷기에서는 하늘색 배경과 먼 곳 안개(지평선)로 바깥에서도 위아래·방향을 알 수 있게 한다. 편집 보기는 화면 테마색
 export const SKY = 0xbcd3e6
+// 시간대 조명: 평면은 늘 낮. 3D는 낮이 아니면 하늘색 바탕
+const lightTime = () => (S.view === 'plan' ? 'day' : S.tod)
 export function applyTheme() {
-  const walk = S.view === 'walk'
-  scene.background = new THREE.Color(walk ? SKY : cssVar('--viewport'))
-  scene.fog = walk ? new THREE.Fog(SKY, 2500, 9000) : null
+  const walk = S.view === 'walk', sky = TIMES[lightTime()].sky
+  scene.background = new THREE.Color(walk || (S.view !== 'plan' && S.tod !== 'day') ? sky : cssVar('--viewport'))
+  scene.fog = walk ? new THREE.Fog(sky, 2500, 9000) : null
 }
 applyTheme()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ab-theme'] })
 
 export const sun = addLights(scene)
+export const hemi = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight
+// 해 색·세기·방향과 하늘빛을 시간대에 맞춘다. 저녁·밤에는 천장 조명을 켠다
+export function applyLightTime() {
+  const L = TIMES[lightTime()]
+  hemi.color.setHex(L.hemiSky); hemi.groundColor.setHex(L.hemiGround); hemi.intensity = L.hemi
+  sun.color.setHex(L.sunColor); sun.intensity = L.sun
+  const size = sun.shadow.camera.right / 0.8, o = sunOffset(lightTime(), size), t = sun.target.position
+  sun.position.set(t.x + o.x, t.y + o.y, t.z + o.z)
+  sun.shadow.camera.far = Math.max(sun.shadow.camera.far, size * 4)
+  sun.shadow.camera.updateProjectionMatrix()
+  renderer.shadowMap.needsUpdate = true
+  if (!L.lamps) return
+  for (const [id, g] of furnGroups) {
+    if (S.plan.furniture.find((f) => f.id === id)?.type !== 'pendant' || g.userData.on) continue
+    g.userData.on = true
+    g.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mat && (m as THREE.Mesh).isMesh) { mat.emissive.setHex(0xffd08a); mat.emissiveIntensity = 0.45 } })
+    const light = new THREE.PointLight(0xffd9a0, 1.1, 700, 0)
+    light.position.set(0, 150, 0); g.add(light); g.userData.light = light
+  }
+}
 
 export const persp = new THREE.PerspectiveCamera(50, 1, 10, 30000)
 export const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000)
@@ -126,6 +149,7 @@ export function rebuild() {
   const b = P.planBounds(S.plan)
   grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
   if (S.view === 'walk') setWallBlend(false)
+  applyLightTime()
   applyHighlight()
   attachGizmo()
   updateCamHelpers()

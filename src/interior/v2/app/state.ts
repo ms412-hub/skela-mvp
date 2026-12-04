@@ -10,6 +10,7 @@ import type { Solid } from '../arrival.ts'
 import type { WalkSolid } from '../placement.ts'
 import type { Section } from '../drawings.ts'
 import { STORE_KEY, OLD_STORE_KEYS, coarse } from './config.ts'
+import { TIMES, type TimeOfDay } from '../housing.ts'
 import { browserKV, ensureLibrary, importOldSaves, loadBuilding } from '../library.ts'
 
 // 건물 목록에서 마지막으로 열었던 건물을 연다. 목록이 처음이면 예전 한 건물 저장분(STORE_KEY)을 첫 건물로 옮긴다
@@ -24,6 +25,9 @@ export const importedOld = importOldSaves(kv, [STORE_KEY, ...OLD_STORE_KEYS], Da
 export const AUTOPLACE_KEY = 'skela-room-v2-autoplace'
 // CAD 보기(평면을 CAD 도면처럼)도 보는 사람마다의 설정
 export const CAD_KEY = 'archi-build-cad'
+// 시간대 조명(아침·낮·저녁·밤)도 보는 사람마다의 설정 (하우징 시험판)
+export const TOD_KEY = 'archi-build-tod'
+function loadTod(): TimeOfDay { try { const v = localStorage.getItem(TOD_KEY); return v && v in TIMES ? (v as TimeOfDay) : 'day' } catch { return 'day' } }
 function loadCad(): boolean { try { return localStorage.getItem(CAD_KEY) === 'on' } catch { return false } }
 function loadAutoPlace(): boolean { try { return localStorage.getItem(AUTOPLACE_KEY) !== 'off' } catch { return true } }
 const project0: PR.Project = loadBuilding(kv, building0) ?? sampleProject()
@@ -44,6 +48,8 @@ export const S = {
   gizmoOn: !coarse,
   autoPlace: loadAutoPlace(), // 가구 자동 정렬(벽에 붙기·겹침 막기). 끄면 손으로 자유롭게 놓는다
   wallStart: null as Vec | null,
+  roomStart: null as Vec | null, // 방 도구: 첫 모서리
+  tod: loadTod(),
   cad: loadCad(), // 평면 화면을 CAD 도면처럼 (어두운 바탕·치수·축선·방 이름)
   typed: '', // 벽·선·치수를 그리는 중에 숫자로 친 길이(cm)
   lastG: null as Vec | null, // 그리는 중 마지막 마우스 자리(맞춘 뒤)

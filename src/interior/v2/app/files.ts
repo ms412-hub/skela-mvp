@@ -13,6 +13,7 @@ export function initDownloads() {
   claudeRt?.use?.('downloads').then((d) => { downloadsApi = (d as DownloadsApi) ?? null }).catch(() => { downloadsApi = null })
 }
 export async function saveFile(blob: Blob, name: string) {
+  window.dispatchEvent(new CustomEvent('archi-save', { detail: name })) // 손님 부탁 미션: 내보냈는지
   if (downloadsApi) {
     try {
       const r = await downloadsApi.save({ filename: name, data: blob })

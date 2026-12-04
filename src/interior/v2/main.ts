@@ -32,6 +32,7 @@ import { initHome, openHome, openBuilding } from './app/home.ts'
 import { initTheme } from './app/theme.ts'
 import { initDrawings } from './app/drawingsUi.ts'
 import { cadActive, cadFrame, initCad } from './app/cadView.ts'
+import { initHousing } from './app/housingUi.ts'
 import { sectionOn, sectionCapped } from './app/section.ts'
 import { underlay } from './app/underlay.ts'
 import '../studio/studio.css'
@@ -141,6 +142,7 @@ initActions()
 initHome()
 initDrawings()
 initCad()
+initHousing()
 initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView })
 initDownloads()
 
@@ -176,5 +178,6 @@ function camScreen(id: string) {
   }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, gizmoAt: (axis: 'X' | 'Z', t: number) => { const o = gizmo.object; if (!o) return null; const c = o.getWorldPosition(new THREE.Vector3()); const u = gizmoPicker().children.find((h) => h.name === axis)?.scale.x ?? 0; const v = c.clone().add(axis === 'X' ? new THREE.Vector3(u * t, 0, 0) : new THREE.Vector3(0, 0, u * t)).project(S.camera); const r = renderer.domElement.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, unit: u } }, gizmoAxis: () => gizmo.axis, dbgGizmo: (x: number, y: number) => { const ev = { clientX: x, clientY: y } as PointerEvent; return { local: gizmoHitLocal(ev), ref: pick(ev), beats: bodyBeatsGizmo(ev), axis: gizmo.axis, sel: S.sel } }, screenAt: (x: number, y: number, h = 30) => { const r = renderer.domElement.getBoundingClientRect(); const v = new THREE.Vector3(x, h, y).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), otherFloorsVisible: () => !!otherFloors?.visible, bounds: () => P.planBounds(S.plan), openHome, openBuilding, buildingId: () => S.buildingId, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
   section: () => ({ ...S.section, on: sectionOn(), capped: sectionCapped(), clips: renderer.clippingPlanes.length }), underlay: () => underlay(), pickMode: () => S.pick,
   cad: () => ({ on: S.cad, active: cadActive(), tool: S.tool, typed: S.typed, annos: S.plan.annos ?? [], worldVisible: world.visible }),
+  housing: () => { let lamps = 0; world.traverse((o) => { if ((o as THREE.PointLight).isPointLight && (o as THREE.PointLight).intensity > 0) lamps++ }); const h = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight; return { tool: S.tool, roomStart: S.roomStart, typed: S.typed, tod: S.tod, hemi: h.intensity, sun: sun.intensity, lamps, bg: (scene.background as THREE.Color | null)?.getHexString() ?? null } },
   doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
 

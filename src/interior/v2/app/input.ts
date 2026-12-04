@@ -19,6 +19,7 @@ import { isFree, snapToWall } from '../placement.ts'
 import { cutAway } from './section.ts'
 import { pickClick, pickHint } from './drawingsUi.ts'
 import { annoClick, annoHint, annoMove, cancelDraft, isAnnoTool, pickAnno } from './cadView.ts'
+import { addRoom, parseSize, roomEdges } from '../housing.ts'
 
 /* ───── 입력 ───── */
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
@@ -83,6 +84,64 @@ export function showWallPreview(p: Vec | null, e?: PointerEvent) {
   }
 }
 
+/* 방 도구 (하우징 시험판): 두 모서리를 누르면 벽 네 개. 이미 있는 벽과 겹치는 변은 그 벽을 같이 쓴다 */
+export const roomPrev = new THREE.Group()
+for (let i = 0; i < 4; i++) roomPrev.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), preview.material))
+export function showRoomPreview(p: Vec | null, e?: PointerEvent) {
+  ;(preview.material as THREE.MeshBasicMaterial).color = new THREE.Color(cssVar('--accent'))
+  dot.visible = !!p
+  if (p) dot.position.set(p.x, 1, p.y)
+  if (!p || !S.roomStart) { roomPrev.visible = false; measureEl.hidden = true; return }
+  roomEdges(S.roomStart, p).forEach(([a, b], i) => {
+    const m = roomPrev.children[i], len = P.dist(a, b)
+    m.visible = len > 1
+    m.scale.set(Math.max(len, 1), P.WALL_HEIGHT, P.WALL_THICKNESS)
+    m.position.set((a.x + b.x) / 2, P.WALL_HEIGHT / 2, (a.y + b.y) / 2)
+    m.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x)
+  })
+  roomPrev.visible = true
+  if (e) {
+    const r = viewEl.getBoundingClientRect()
+    measureEl.style.left = `${e.clientX - r.left}px`
+    measureEl.style.top = `${e.clientY - r.top}px`
+  }
+  measureEl.hidden = false
+  const w = Math.round(Math.abs(p.x - S.roomStart.x)), h = Math.round(Math.abs(p.y - S.roomStart.y))
+  measureEl.textContent = S.typed ? `크기 ${S.typed} cm · Enter` : `${w} × ${h} cm · 숫자로: 400 300 Enter`
+}
+export function roomTo(p: Vec) {
+  S.typed = ''
+  if (!S.roomStart) { S.roomStart = p; showRoomPreview(p); renderHint(); return }
+  const a = S.roomStart
+  const w = Math.round(Math.abs(p.x - a.x)), h = Math.round(Math.abs(p.y - a.y))
+  const r = addRoom(S.plan, a, p)
+  if (w < P.MIN_WALL || h < P.MIN_WALL) toast('방이 너무 작아요. 반대쪽 모서리를 더 멀리 눌러요.')
+  else if (!r.added) toast('이미 벽으로 둘러싸인 자리예요.')
+  else { commit(r.plan); toast(`방을 만들었어요 (${w} × ${h} cm).${r.added < 4 ? ' 붙은 벽은 같이 써요.' : ''}`) }
+  endRoom()
+}
+export function endRoom() { S.roomStart = null; showRoomPreview(null); renderHint() }
+// 방 도구에서 크기를 숫자로: "400 300" Enter (마우스 쪽으로)
+export function roomKey(e: KeyboardEvent): boolean {
+  if (S.tool !== 'room' || !S.roomStart || !editable()) return false
+  const k = e.key
+  if (/^[0-9]$/.test(k) || k === '.') S.typed = (S.typed + k).slice(0, 12)
+  else if ([' ', 'x', 'X', '*', ','].includes(k) && S.typed && !S.typed.includes(' ')) S.typed += ' '
+  else if (k === 'Backspace' && S.typed) S.typed = S.typed.slice(0, -1)
+  else if (k === 'Enter' && S.typed) {
+    e.preventDefault()
+    const sz = parseSize(S.typed), s = S.roomStart
+    S.typed = ''
+    if (!sz) { toast('가로와 세로를 띄어서 쳐요. 예: 400 300'); showRoomPreview(S.lastG); return true }
+    const t = S.lastG ?? { x: s.x + 1, y: s.y + 1 }
+    roomTo({ x: s.x + (t.x >= s.x ? 1 : -1) * sz.w, y: s.y + (t.y >= s.y ? 1 : -1) * sz.h })
+    return true
+  } else return false
+  e.preventDefault()
+  showRoomPreview(S.lastG)
+  return true
+}
+
 // 오른쪽 버튼 끌기: 고른 카메라를 마우스로 돌리거나(Shift: 옮기기). 오른쪽 패널의 숫자 입력은 그대로 쓴다
 export function pointAtHeight(e: PointerEvent, h: number): Vec | null {
   setRay(e)
@@ -143,6 +202,11 @@ export function onClick(e: PointerEvent) {
     wallTo(wallSnap(g), e)
     return
   }
+  if (S.tool === 'room') {
+    const g = groundPoint(e)
+    if (g) roomTo(wallSnap(g))
+    return
+  }
   if (S.tool === 'door' || S.tool === 'window') {
     const g = groundPoint(e)
     if (!g) return
@@ -177,6 +241,7 @@ export function setTool(t: Tool) {
   if (t !== S.tool) cancelDraft()
   S.tool = t
   if (t !== 'wall') endWall()
+  if (t !== 'room' && S.roomStart) endRoom()
   if (t !== 'select') select(null)
   renderHint()
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
@@ -189,9 +254,10 @@ export function renderHint() {
   if (S.stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
   const ah = annoHint()
   if (ah) { hintEl.textContent = ah; return }
-  const hints: Record<'select' | 'wall' | 'door' | 'window', string> = {
+  const hints: Record<'select' | 'wall' | 'room' | 'door' | 'window', string> = {
     select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.sel?.kind === 'furniture' ? '고른 가구를 끌면 옮겨져요. 다른 곳을 끌면 화면이 ' + (S.view === 'plan' ? '움직여요.' : '돌아가요.') + ' 바닥 타일·러그는 방 구성 목록에서 골라요.' : S.view === 'plan' ? '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 움직여요.' : '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 돌아가요.',
     wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. 숫자를 치고 Enter면 그 길이로. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
+    room: S.roomStart ? '반대쪽 모서리를 누르면 방이 생겨요. 크기를 숫자로 쳐도 돼요 (예: 400 300 Enter). Esc로 취소.' : '바닥을 눌러 방의 한 모서리를 찍어요. 있는 벽에 붙이면 그 벽을 같이 써요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
   }
@@ -204,6 +270,8 @@ export function initInput() {
   scene.add(preview)
   dot.visible = false
   scene.add(dot)
+  roomPrev.visible = false
+  scene.add(roomPrev)
   
   viewEl.addEventListener('pointerdown', (e) => {
     if (e.target !== renderer.domElement) return
@@ -333,6 +401,7 @@ export function initInput() {
       return
     }
     if (annoMove(e)) return
+    if (S.tool === 'room' && editable()) { const g = groundPoint(e); const p = g && wallSnap(g); if (p) S.lastG = p; showRoomPreview(p, e) }
     if (S.tool === 'wall' && editable()) { const g = groundPoint(e); const p = g && wallSnap(g); if (p) S.lastG = p; showWallPreview(p, e) }
   })
   
