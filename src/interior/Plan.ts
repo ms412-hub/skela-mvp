@@ -8,7 +8,13 @@ export type OpeningKind = 'door' | 'window'
 // t: 벽 위의 위치(0~1, a→b), width: 폭, sill: 바닥에서 아래 끝까지 높이, height: 열린 부분의 높이
 export type Opening = { id: string; wallId: string; t: number; width: number; kind: OpeningKind; sill: number; height: number }
 export type Furniture = { id: string; type: string; x: number; y: number; rot: number; w: number; d: number; h: number; color: string }
-export type Plan = { name: string; walls: Wall[]; openings: Opening[]; furniture: Furniture[]; floorColor: string; wallColor: string }
+// 도면 표시(주석): 치수선, 글씨, 선. 3D에는 나오지 않고 평면·CAD 도면에만 그린다
+// dim: a→b 길이를 off만큼 옆(a→b 진행 방향의 왼쪽이 +)으로 띄워 그린다. text: at 위치에 글자 높이 size(cm)
+export type Anno =
+  | { id: string; kind: 'dim'; a: Vec; b: Vec; off: number }
+  | { id: string; kind: 'text'; at: Vec; text: string; size: number }
+  | { id: string; kind: 'line'; a: Vec; b: Vec }
+export type Plan = { name: string; walls: Wall[]; openings: Opening[]; furniture: Furniture[]; floorColor: string; wallColor: string; annos?: Anno[] }
 
 export const WALL_THICKNESS = 10
 export const WALL_HEIGHT = 250
@@ -123,6 +129,22 @@ export function removeFurniture(plan: Plan, id: string): Plan {
   return plan.furniture.some((f) => f.id === id) ? { ...plan, furniture: plan.furniture.filter((f) => f.id !== id) } : plan
 }
 
+type AnnoInput = { kind: 'dim'; a: Vec; b: Vec; off: number } | { kind: 'text'; at: Vec; text: string; size: number } | { kind: 'line'; a: Vec; b: Vec }
+export function addAnno(plan: Plan, a: AnnoInput): Plan {
+  const list = plan.annos ?? []
+  const id = nextId('anno', list.map((q) => q.id))
+  return { ...plan, annos: [...list, { ...a, id } as Anno] }
+}
+export function updateAnno(plan: Plan, id: string, patch: Partial<{ a: Vec; b: Vec; off: number; at: Vec; text: string; size: number }>): Plan {
+  const list = plan.annos ?? []
+  if (!list.some((q) => q.id === id)) return plan
+  return { ...plan, annos: list.map((q) => (q.id === id ? ({ ...q, ...patch } as Anno) : q)) }
+}
+export function removeAnno(plan: Plan, id: string): Plan {
+  const list = plan.annos ?? []
+  return list.some((q) => q.id === id) ? { ...plan, annos: list.filter((q) => q.id !== id) } : plan
+}
+
 // 가구가 차지하는 직사각형 안에 점이 있는지 (회전 고려)
 export function pointInFurniture(f: Furniture, p: Vec): boolean {
   const r = (-f.rot * Math.PI) / 180
@@ -162,10 +184,18 @@ export function fromPlanFile(json: unknown): Plan {
   const wallIds = new Set(walls.map((w) => w.id))
   const openings: Opening[] = (Array.isArray(p.openings) ? p.openings : []).filter((o) => o && typeof o.id === 'string' && wallIds.has(o.wallId) && isNum(o.t) && isNum(o.width) && isNum(o.sill) && isNum(o.height) && (o.kind === 'door' || o.kind === 'window') && o.width > 0 && o.height > 0)
   const furniture: Furniture[] = (Array.isArray(p.furniture) ? p.furniture : []).filter((q) => q && typeof q.id === 'string' && typeof q.type === 'string' && isNum(q.x) && isNum(q.y) && isNum(q.rot) && isNum(q.w) && isNum(q.d) && isNum(q.h) && q.w > 0 && q.d > 0 && q.h > 0)
+  const annos: Anno[] = (Array.isArray(p.annos) ? p.annos : []).flatMap((q): Anno[] => {
+    if (!q || typeof q.id !== 'string') return []
+    if (q.kind === 'dim' && isVec(q.a) && isVec(q.b) && isNum(q.off)) return [{ id: q.id, kind: 'dim', a: { x: q.a.x, y: q.a.y }, b: { x: q.b.x, y: q.b.y }, off: q.off }]
+    if (q.kind === 'line' && isVec(q.a) && isVec(q.b)) return [{ id: q.id, kind: 'line', a: { x: q.a.x, y: q.a.y }, b: { x: q.b.x, y: q.b.y } }]
+    if (q.kind === 'text' && isVec(q.at) && typeof q.text === 'string' && q.text.trim() && isNum(q.size) && q.size > 0) return [{ id: q.id, kind: 'text', at: { x: q.at.x, y: q.at.y }, text: q.text.slice(0, 200), size: Math.min(q.size, 500) }]
+    return []
+  })
   const col = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d)
   return {
     name: typeof p.name === 'string' ? p.name : '내 방',
     walls, openings, furniture: furniture.map((q) => ({ ...q, color: col(q.color, '#c0c0c0') })),
     floorColor: col(p.floorColor, '#b58b5a'), wallColor: col(p.wallColor, '#e9e6df'),
+    ...(annos.length ? { annos } : {}),
   }
 }

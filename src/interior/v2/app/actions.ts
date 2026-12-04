@@ -14,7 +14,8 @@ import { $, toast } from './dom.ts'
 import { saveFile } from './files.ts'
 import { openExport } from './exporter.ts'
 import { openFile } from './fileDialog.ts'
-import { endWall, setTool } from './input.ts'
+import { endWall, renderHint, setTool } from './input.ts'
+import { cancelDraft, draftStart, hasDraft, typedKey } from './cadView.ts'
 import { camById, commit, commitProject, findSel, redo, select, switchFloor, undo } from './store.ts'
 import { fit, setView } from './view.ts'
 import { attachGizmo, isLocked, normDeg, rebuild } from './scene.ts'
@@ -67,7 +68,7 @@ export function act(a: string) {
   }
   if (a === 'del') {
     if (s.kind === 'furniture' && isLocked(s.id)) return
-    const next = s.kind === 'furniture' ? P.removeFurniture(S.plan, s.id) : s.kind === 'wall' ? P.removeWall(S.plan, s.id) : P.removeOpening(S.plan, s.id)
+    const next = s.kind === 'furniture' ? P.removeFurniture(S.plan, s.id) : s.kind === 'wall' ? P.removeWall(S.plan, s.id) : s.kind === 'anno' ? P.removeAnno(S.plan, s.id) : P.removeOpening(S.plan, s.id)
     S.sel = null
     commit(next)
     return
@@ -145,6 +146,11 @@ export function onField(id: string, raw: string, checked: boolean) {
     if (id === 'w-len') { const len = Math.max(P.MIN_WALL, v), cur = P.wallLength(w); commit(P.updateWall(S.plan, w.id, { b: { x: Math.round(w.a.x + ((w.b.x - w.a.x) / cur) * len), y: Math.round(w.a.y + ((w.b.y - w.a.y) / cur) * len) } })) }
     if (id === 'w-h') commit(P.updateWall(S.plan, w.id, { height: Math.max(50, v) }))
     if (id === 'w-t') commit(P.updateWall(S.plan, w.id, { thickness: Math.max(2, v) }))
+  } else if (s.kind === 'anno') {
+    if (id === 'an-text') { const t = raw.trim().slice(0, 60); if (!t) { toast('글씨가 비었어요.'); renderPanels(); return } return commit(P.updateAnno(S.plan, s.id, { text: t })) }
+    if (!Number.isFinite(v)) return renderPanels()
+    if (id === 'an-size') return commit(P.updateAnno(S.plan, s.id, { size: Math.min(300, Math.max(5, v)) }))
+    if (id === 'an-off') return commit(P.updateAnno(S.plan, s.id, { off: v }))
   } else if (s.kind === 'opening') {
     if (!Number.isFinite(v)) return renderPanels()
     const map: Record<string, Partial<Opening>> = { 'o-w': { width: Math.max(30, v) }, 'o-h': { height: Math.max(30, v) }, 'o-sill': { sill: Math.max(0, v) }, 'o-t': { t: v } }
@@ -226,6 +232,7 @@ export function initActions() {
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.querySelector('.rs-modal, .rs-home:not([hidden])')) return
     const k = e.key.toLowerCase()
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && typedKey(e)) return // 그리는 중 숫자로 길이
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return }
     if (S.view === 'walk') {
@@ -248,12 +255,15 @@ export function initActions() {
       return
     }
     if (k === ' ' && S.view !== 'plan' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
-    if (k === 'escape') { if (S.wallStart) endWall(); else if (S.tool !== 'select') setTool('select'); else select(null) }
+    if (k === 'escape') { if (S.wallStart) endWall(); else if (draftStart() || S.typed || hasDraft()) { cancelDraft(); renderHint() } else if (S.tool !== 'select') setTool('select'); else select(null) }
     else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); act('del') } }
     else if (k === 'v') setTool('select')
     else if (k === 'l') setTool('wall')
     else if (k === 'o') setTool('door')
     else if (k === 'n') setTool('window')
+    else if (k === 'd') setTool('dim')
+    else if (k === 't') setTool('text')
+    else if (k === 'k') setTool('line')
     else if (k === 'w') { S.gizmoOn = true; S.gizmoMode = 'translate'; attachGizmo(); renderPanels() }
     else if (k === 'e') { S.gizmoOn = true; S.gizmoMode = 'rotate'; attachGizmo(); renderPanels() }
     else if (k === 'a' && !e.ctrlKey && !e.metaKey) toggleAutoPlace()

@@ -1,5 +1,6 @@
 // 보기 전환(평면·3D·걷기·카메라), 화면 맞추기, 크기 조절
 import * as THREE from 'three'
+import { cadExtent } from '../cad.ts'
 import * as P from '../../Plan.ts'
 import { gableDims } from '../roof.ts'
 import { walkStart } from '../../unityExport.ts'
@@ -40,7 +41,16 @@ export function fit() {
   const size = Math.max(b.x1 - b.x0, b.y1 - b.y0, 300)
   const w = viewEl.clientWidth || 800, h = viewEl.clientHeight || 600
   if (S.view === 'plan') {
-    const halfH = Math.max((b.y1 - b.y0) * 0.6, ((b.x1 - b.x0) * 0.6) / (w / h), 200)
+    // CAD 보기는 바깥 치수·축 번호까지 다 보이게
+    const cadB = S.cad && !S.stack ? cadExtent(S.plan) : null
+    const k = cadB ? 0.53 : 0.6
+    const bb = cadB ?? b
+    // 왼쪽 위 도구 칸에 가리지 않게 (넓은 화면에서만) 그만큼 비워 둔다
+    // 오른쪽 위 CAD 보기·도면 도구 칸에도 가리지 않게 위쪽도 비운다
+    const side = cadB && w > 700 ? 130 : 0, topPad = cadB && w > 700 ? 80 : 0
+    const halfH = Math.max(((bb.y1 - bb.y0) * k) / ((h - topPad) / h), ((bb.x1 - bb.x0) * k) / ((w - side) / h), 200)
+    const cmPx = (2 * halfH) / h
+    const cx = (bb.x0 + bb.x1) / 2 - (side / 2) * cmPx, cz = (bb.y0 + bb.y1) / 2 - (topPad / 2) * cmPx
     ortho.top = halfH; ortho.bottom = -halfH; ortho.left = -halfH * (w / h); ortho.right = halfH * (w / h)
     ortho.zoom = 1
     ortho.position.set(cx, 2000, cz); ortho.up.set(0, 0, -1); ortho.lookAt(cx, 0, cz); ortho.updateProjectionMatrix()

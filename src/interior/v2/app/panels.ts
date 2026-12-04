@@ -1,5 +1,5 @@
 // 왼쪽·오른쪽 패널 그리기
-import type { Opening, Wall } from '../../Plan.ts'
+import type { Anno, Opening, Wall } from '../../Plan.ts'
 import * as P from '../../Plan.ts'
 import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, type Category } from '../catalog2.ts'
 import { isVisible, type FurnitureV2 } from '../scene2.ts'
@@ -14,6 +14,7 @@ import { root, viewEl } from './elements.ts'
 import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
+import { annoLabel, syncCad } from './cadView.ts'
 
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
@@ -106,6 +107,15 @@ export function renderInspector() {
       <h2>속성</h2><p class="rs-title">벽 ${wallNo(w.id)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 단위 cm</p>
       <div class="rs-fields">${num('w-len', '길이', P.wallLength(w), 'min="20" step="10"')}${num('w-h', '높이', w.height, 'min="50" step="10"')}${num('w-t', '두께', w.thickness, 'min="2" step="1"')}</div>
       <div class="rs-row"><button class="rs-btn" data-act="adddoor">문 넣기</button><button class="rs-btn" data-act="addwin">창문 넣기</button><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
+  } else if (S.sel?.kind === 'anno' && cur) {
+    const a = cur as Anno
+    const fields = a.kind === 'text'
+      ? `<div class="rs-field wide"><label for="an-text">글씨</label><input type="text" id="an-text" maxlength="60" value="${esc(a.text)}" /></div>${num('an-size', '글자 높이 (cm)', a.size, 'min="5" step="5"')}`
+      : a.kind === 'dim' ? num('an-off', '띄운 거리 (cm)', a.off, 'step="10"') : ''
+    el.innerHTML = `<section class="rs-sec">
+      <h2>속성</h2><p class="rs-title">${esc(annoLabel(a))}</p><p class="rs-sub">도면 표시 · 평면과 CAD 도면에만 보여요</p>
+      <div class="rs-fields">${fields}</div>
+      <div class="rs-row"><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
   } else if (S.sel?.kind === 'opening' && cur) {
     const o = cur as Opening
     el.innerHTML = `<section class="rs-sec">
@@ -160,6 +170,7 @@ export function renderPanels() {
   sh.hidden = S.stack || !CAMERA_ENABLED || !SHUTTER_ENABLED
   renderHint()
   syncDrawingsUi()
+  syncCad()
 }
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다

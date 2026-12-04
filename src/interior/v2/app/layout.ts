@@ -48,7 +48,12 @@ export function layoutHtml(): string {
       <hr />
       <button data-autoplace title="켜면 가구가 벽에 붙고 서로 겹치지 않게 놓여요. 끄면 손으로 자유롭게 놓아요. 끌 때 Alt를 누르면 잠깐 반대로 바뀌어요.">자동 정렬 <kbd>A</kbd></button>
     </div>
-    <div class="rs-corner"><button class="rs-btn" id="rs-fit" title="방 전체 보기 (F)">전체 보기</button></div>
+    <div class="rs-corner"><button class="rs-btn rs-cadbtn" data-cadtoggle aria-pressed="false" title="평면을 CAD 도면처럼 (어두운 바탕·치수·축선·방 이름)">CAD 보기</button><button class="rs-btn" id="rs-fit" title="방 전체 보기 (F)">전체 보기</button></div>
+    <div class="rs-drawtools" id="rs-drawtools" role="group" aria-label="도면 그리기" hidden>
+      <button data-tool="dim" title="두 점을 찍고 띄울 자리를 누르면 치수선">치수 <kbd>D</kbd></button>
+      <button data-tool="text" title="누른 자리에 글씨">글씨 <kbd>T</kbd></button>
+      <button data-tool="line" title="점을 이어 선 긋기 (Esc로 끝)">선 <kbd>K</kbd></button>
+    </div>
     <div class="rs-pad" id="rs-pad" hidden>
       <button class="up" data-move="f" aria-label="앞으로">▲</button>
       <button class="lt" data-move="l" aria-label="왼쪽">◀</button>

@@ -3,6 +3,10 @@ import { check } from './dom.ts'
 
 export function drawingsHtml(): string {
   return `<section class="rs-sec rs-draw" id="rs-draw"><h2>도면</h2>
+    <div class="rs-field"><label>CAD 도면 <small>(평면 화면)</small></label>
+      <div class="rs-row"><button class="rs-btn rs-cadbtn" data-cadtoggle aria-pressed="false" title="평면을 CAD 도면처럼 (어두운 바탕·치수·축선·방 이름)">CAD 보기</button><button class="rs-btn" id="rs-draw-plan" title="CAD 평면도를 SVG·PNG로 내보내요">평면도 내보내기</button></div>
+      <p class="rs-note">평면 화면 오른쪽 위 <b>치수(D) · 글씨(T) · 선(K)</b>으로 바로 그려요. 벽·선·치수를 그리다 <b>숫자 + Enter</b>를 치면 그 길이로 그려져요.</p>
+    </div>
     <div class="rs-field"><label>단면 자르기 <small>(3D 화면)</small></label>
       <div class="rs-seg rs-cutseg" role="group" aria-label="단면 자르기">
         <button data-cut="off">끔</button><button data-cut="h">가로</button><button data-cut="z">앞뒤</button><button data-cut="x">좌우</button>

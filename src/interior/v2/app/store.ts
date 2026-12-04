@@ -43,6 +43,7 @@ export function findSel(s: NonNullable<Sel>) {
   if (s.kind === 'furniture') return S.plan.furniture.find((f) => f.id === s.id) as FurnitureV2 | undefined
   if (s.kind === 'wall') return S.plan.walls.find((w) => w.id === s.id)
   if (s.kind === 'opening') return S.plan.openings.find((o) => o.id === s.id)
+  if (s.kind === 'anno') return S.plan.annos?.find((a) => a.id === s.id)
   return camById(s.id)
 }
 export function select(s: Sel) { S.sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels(); renderHint() }

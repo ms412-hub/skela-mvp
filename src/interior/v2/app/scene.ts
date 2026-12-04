@@ -22,7 +22,7 @@ import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
 
 /* ───── three.js 편집 장면 ───── */
-export const renderer = new THREE.WebGLRenderer({ antialias: true })
+export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap

@@ -9,6 +9,7 @@ import { viewEl } from './elements.ts'
 import { setView, viewBounds } from './view.ts'
 import { groundPoint, renderHint, setTool } from './input.ts'
 import { openExport } from './exporter.ts'
+import { setDrawingFocus } from './drawingExport.ts'
 import { applySection, sectionTop } from './section.ts'
 import { openUnfold } from './unfold.ts'
 import { patchUnderlay, readUnderlayFile, setUnderlay, syncUnderlay, underlay } from './underlay.ts'
@@ -112,7 +113,7 @@ export function initDrawings() {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button')
     if (!b) return
     if (b.dataset.cut) { setSection(b.dataset.cut as SectionMode); return }
-    if (b.id === 'rs-draw-elev') openExport('drawing')
+    if (b.id === 'rs-draw-elev' || b.id === 'rs-draw-plan') { setDrawingFocus(b.id === 'rs-draw-plan' ? 'plan' : 'elev'); openExport('drawing') }
     else if (b.id === 'rs-draw-unfold') startPick('unfold')
     else if (b.id === 'rs-ul-add') ($('rs-ul-file') as HTMLInputElement).click()
     else if (b.id === 'rs-ul-cal') { if (underlay()) startPick('calib') }

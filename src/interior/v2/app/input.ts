@@ -13,11 +13,12 @@ import { applyHighlight, furnGroups, gizmo, helpers, isLocked, normDeg, rebuild,
 import { hintEl, measureEl, viewEl } from './elements.ts'
 import { camById, commit, commitProject, select } from './store.ts'
 import { interact, lockMouse, mouseLocked } from './walk.ts'
-import { activeOrbit, applyLook } from './view.ts'
+import { activeOrbit, applyLook, setView } from './view.ts'
 import { commitPilot, pilotLook, updateCamHelpers } from './cameras.ts'
 import { isFree, snapToWall } from '../placement.ts'
 import { cutAway } from './section.ts'
 import { pickClick, pickHint } from './drawingsUi.ts'
+import { annoClick, annoHint, annoMove, cancelDraft, isAnnoTool, pickAnno } from './cadView.ts'
 
 /* ───── 입력 ───── */
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
@@ -78,7 +79,7 @@ export function showWallPreview(p: Vec | null, e?: PointerEvent) {
     measureEl.hidden = false
     measureEl.style.left = `${e.clientX - r.left}px`
     measureEl.style.top = `${e.clientY - r.top}px`
-    measureEl.textContent = `${Math.round(len)} cm`
+    measureEl.textContent = S.typed ? `길이 ${S.typed} cm · Enter` : `${Math.round(len)} cm · 숫자+Enter로 길이`
   }
 }
 
@@ -135,18 +136,11 @@ export function bodyBeatsGizmo(e: PointerEvent | MouseEvent): boolean {
 
 export function onClick(e: PointerEvent) {
   if (pickClick(e)) return
+  if (annoClick(e)) return
   if (S.tool === 'wall') {
     const g = groundPoint(e)
     if (!g) return
-    const p = wallSnap(g)
-    if (!S.wallStart) { S.wallStart = p; showWallPreview(p, e); renderHint(); return }
-    if (P.dist(S.wallStart, p) < P.MIN_WALL) { endWall(); return }
-    const next = P.addWall(S.plan, S.wallStart, p)
-    commit(next)
-    const closed = S.plan.walls.some((w) => w !== next.walls[next.walls.length - 1] && (P.dist(w.a, p) < 1 || P.dist(w.b, p) < 1))
-    S.wallStart = closed ? null : p
-    if (closed) { toast('벽이 이어졌어요.'); showWallPreview(null) }
-    renderHint()
+    wallTo(wallSnap(g), e)
     return
   }
   if (S.tool === 'door' || S.tool === 'window') {
@@ -160,11 +154,27 @@ export function onClick(e: PointerEvent) {
     select({ kind: 'opening', id: next.openings[next.openings.length - 1].id })
     return
   }
+  if (pickAnno(e)) return
   const ref = pick(e, true)
   select(ref && ref.kind !== 'floor' ? (ref as NonNullable<Sel>) : null)
 }
+// 벽 그리기에서 점 하나 (마우스 또는 숫자로 친 길이)
+export function wallTo(p: Vec, e?: PointerEvent) {
+  S.typed = ''
+  if (!S.wallStart) { S.wallStart = p; showWallPreview(p, e); renderHint(); return }
+  if (P.dist(S.wallStart, p) < P.MIN_WALL) { endWall(); return }
+  const next = P.addWall(S.plan, S.wallStart, p)
+  commit(next)
+  const closed = S.plan.walls.some((w) => w !== next.walls[next.walls.length - 1] && (P.dist(w.a, p) < 1 || P.dist(w.b, p) < 1))
+  S.wallStart = closed ? null : p
+  if (closed) { toast('벽이 이어졌어요.'); showWallPreview(null) } else if (!e) showWallPreview(p)
+  renderHint()
+}
 export function endWall() { S.wallStart = null; showWallPreview(null); renderHint() }
 export function setTool(t: Tool) {
+  // 치수·글씨·선은 평면 화면에서 그린다
+  if (isAnnoTool(t) && S.view !== 'plan') { if (S.stack) { S.stack = false; rebuild() } setView('plan') }
+  if (t !== S.tool) cancelDraft()
   S.tool = t
   if (t !== 'wall') endWall()
   if (t !== 'select') select(null)
@@ -177,13 +187,15 @@ export function renderHint() {
   if (S.view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
   if (S.view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
   if (S.stack) { hintEl.textContent = '모든 층을 쌓아서 보는 중이에요(보기 전용). 층 탭을 누르면 그 층 편집으로 돌아가요.'; return }
-  const hints: Record<Tool, string> = {
+  const ah = annoHint()
+  if (ah) { hintEl.textContent = ah; return }
+  const hints: Record<'select' | 'wall' | 'door' | 'window', string> = {
     select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.sel?.kind === 'furniture' ? '고른 가구를 끌면 옮겨져요. 다른 곳을 끌면 화면이 ' + (S.view === 'plan' ? '움직여요.' : '돌아가요.') + ' 바닥 타일·러그는 방 구성 목록에서 골라요.' : S.view === 'plan' ? '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 움직여요.' : '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 돌아가요.',
-    wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
+    wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. 숫자를 치고 Enter면 그 길이로. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
   }
-  hintEl.textContent = hints[S.tool]
+  hintEl.textContent = hints[S.tool as 'select']
 }
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다
@@ -320,7 +332,8 @@ export function initInput() {
       if (bad !== S.drag.bad) { S.drag.bad = bad; tintFurniture(grp, bad) }
       return
     }
-    if (S.tool === 'wall' && editable()) { const g = groundPoint(e); showWallPreview(g && wallSnap(g), e) }
+    if (annoMove(e)) return
+    if (S.tool === 'wall' && editable()) { const g = groundPoint(e); const p = g && wallSnap(g); if (p) S.lastG = p; showWallPreview(p, e) }
   })
   
   viewEl.addEventListener('contextmenu', (e) => { if (S.sel?.kind === 'camera' && (S.view === '3d' || S.view === 'plan')) e.preventDefault() })
