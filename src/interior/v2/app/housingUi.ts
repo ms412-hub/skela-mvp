@@ -7,11 +7,44 @@ import { commit, select } from './store.ts'
 import { toast } from './dom.ts'
 import { fit } from './view.ts'
 import { setTool } from './input.ts'
+import { CATALOG_V2, CATEGORY_NAME, type Category } from '../catalog2.ts'
 
 const ICON: Record<TimeOfDay, string> = { morning: '🌅', day: '☀️', evening: '🌇', night: '🌙' }
 export function todHtml(): string {
   return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}</div>`
 }
+/* 위 줄의 "가구 · 벽" 칸: 누르면 아래로 내려와서, 왼쪽에서 다른 일을 하면서도 가구·벽을 바로 놓는다 */
+const QCATS: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
+const BUILD: [string, string, string][] = [['select', '선택', 'V'], ['wall', '벽 그리기', 'L'], ['room', '방 만들기', 'M'], ['door', '문', 'O'], ['window', '창문', 'N']]
+export function quickHtml(): string {
+  return `<div class="rs-quickwrap">
+  <button class="rs-btn" id="rs-quick-btn" aria-expanded="false" aria-controls="rs-quick" title="가구·벽 칸 열기 (Q)">🛋 가구 · 벽 <span class="rs-caret">▾</span></button>
+  <div class="rs-quick" id="rs-quick" role="dialog" aria-label="가구 · 벽 놓기" hidden>
+    <div class="rs-quickhead"><b>짓기</b><button class="rs-quickx" data-quick="close" aria-label="닫기" title="닫기 (Q)">✕</button></div>
+    <div class="rs-quickbuild">${BUILD.map(([t, n, k]) => `<button data-tool="${t}" aria-pressed="false">${n} <kbd>${k}</kbd></button>`).join('')}</div>
+    <div class="rs-quickhead"><b>가구 넣기</b><small>누르면 방에 놓여요 · 칸은 열려 있어요</small></div>
+    <input type="search" id="rs-quickq" class="rs-catq" placeholder="가구 찾기 (예: 침대)" aria-label="가구 찾기" />
+    <div class="rs-quickcats" role="group" aria-label="분류"><button data-qcat="" aria-pressed="true">전체</button>${QCATS.map((c) => `<button data-qcat="${c}" aria-pressed="false">${CATEGORY_NAME[c]}</button>`).join('')}</div>
+    <div class="rs-quickgrid">${CATALOG_V2.map((t) => `<button data-add="${t.id}" data-cat="${t.category}" data-name="${t.name}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('')}</div>
+  </div>
+</div>`
+}
+let qcat = ''
+function filterQuick() {
+  const q = (document.getElementById('rs-quickq') as HTMLInputElement | null)?.value.trim() ?? ''
+  document.querySelectorAll<HTMLElement>('#rs-quick [data-add]').forEach((b) => { b.hidden = !!(qcat && b.dataset.cat !== qcat) || !!(q && !(b.dataset.name ?? '').includes(q)) })
+  document.querySelectorAll<HTMLElement>('#rs-quick [data-qcat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.qcat === qcat)))
+}
+export function toggleQuick(open?: boolean) {
+  const el = document.getElementById('rs-quick'), btn = document.getElementById('rs-quick-btn')
+  if (!el || !btn) return
+  const on = open ?? el.hidden
+  el.hidden = !on
+  btn.setAttribute('aria-expanded', String(on))
+  if (on) syncHousing()
+}
+export const quickOpen = () => !(document.getElementById('rs-quick')?.hidden ?? true)
+
 export function missionHtml(): string { return '<section class="rs-sec rs-mission" id="rs-mission"></section>' }
 
 export function setTod(t: TimeOfDay) {
@@ -36,6 +69,7 @@ export function markMission(k: 'walked' | 'shot') { if (M[k]) return; M[k] = tru
 
 let memo: unknown[] = []
 export function syncHousing() {
+  document.querySelectorAll<HTMLButtonElement>('#rs-quick [data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === S.tool)))
   const tod = document.getElementById('rs-tod')
   if (tod) {
     tod.hidden = S.view === 'plan'
@@ -60,8 +94,24 @@ ${all ? '<p class="rs-mdone">🎉 부탁 완료! 민지가 아주 좋아해요.<
 }
 
 export function initHousing() {
+  document.getElementById('rs-quickq')?.addEventListener('input', filterQuick)
+  // Esc: 찾는 글자가 있으면 먼저 지우고, 없으면 칸 닫기
+  document.getElementById('rs-quick')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    const q = document.getElementById('rs-quickq') as HTMLInputElement | null
+    if (q && q.value) { q.value = ''; filterQuick(); return }
+    toggleQuick(false); document.getElementById('rs-quick-btn')?.focus()
+  })
   window.addEventListener('archi-save', (e) => { if (/\.(png|jpe?g|svg|zip|glb|obj)$/i.test(String((e as CustomEvent).detail))) markMission('shot') })
   document.addEventListener('click', (e) => {
+    const q = (e.target as HTMLElement).closest<HTMLElement>('#rs-quick-btn, [data-quick], [data-qcat]')
+    if (q) {
+      if (q.id === 'rs-quick-btn') toggleQuick()
+      else if (q.dataset.quick === 'close') toggleQuick(false)
+      else { qcat = q.dataset.qcat ?? ''; filterQuick() }
+      return
+    }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tod], [data-mission]')
     if (!t) return
     if (t.dataset.tod) { setTod(t.dataset.tod as TimeOfDay); return }

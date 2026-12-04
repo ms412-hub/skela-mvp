@@ -3,7 +3,7 @@ import { TEMPLATES } from '../../templates.ts'
 import { CAMERA_ENABLED } from './config.ts'
 import { themeSegHtml } from './theme.ts'
 import { drawingsHtml } from './drawingsHtml.ts'
-import { missionHtml, todHtml } from './housingUi.ts'
+import { missionHtml, quickHtml, todHtml } from './housingUi.ts'
 
 export function layoutHtml(): string {
   return `
@@ -18,6 +18,7 @@ export function layoutHtml(): string {
       <button class="rs-btn" id="rs-undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
       <button class="rs-btn" id="rs-redo" title="다시 하기 (Ctrl+Y)">↷</button>
     </div>
+    ${quickHtml()}
     <div class="rs-spacer"></div>
     <div class="rs-group">
       <select id="rs-template" aria-label="이 층을 템플릿으로 바꾸기">

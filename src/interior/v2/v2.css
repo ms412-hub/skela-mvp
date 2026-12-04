@@ -185,3 +185,20 @@ html:root[data-ab-theme="dark"] {
 .rs-msteps small { display: block; font-size: 12px; opacity: 0.85; margin-top: 2px; }
 .rs-mdone { font-size: 13px; font-weight: 700; color: var(--accent); margin: 0 0 8px; }
 .rs-mfloor { font-size: 11px; font-weight: 500; opacity: 0.7; }
+/* 위 줄 "가구 · 벽" 칸 */
+.rs-quickwrap { position: relative; }
+#rs-quick-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#rs-quick-btn[aria-expanded="true"] .rs-caret { display: inline-block; transform: rotate(180deg); }
+.rs-quick { position: absolute; left: 0; top: calc(100% + 6px); z-index: 40; box-sizing: border-box; width: min(440px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.22); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.rs-quick[hidden] { display: none; }
+.rs-quickhead { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.rs-quickhead small { font-size: 11.5px; opacity: 0.7; }
+.rs-quickx { margin-left: auto; border: 0; background: transparent; color: inherit; font-size: 15px; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+.rs-quickbuild, .rs-quickcats { display: flex; flex-wrap: wrap; gap: 4px; }
+.rs-quickbuild button, .rs-quickcats button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 5px 9px; min-height: 30px; font: inherit; font-size: 12.5px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+.rs-quickbuild button[aria-pressed="true"], .rs-quickcats button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.rs-quickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.rs-quickgrid button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.rs-quickgrid button:hover, .rs-quickbuild button:hover { border-color: var(--accent); }
+.rs-quickgrid button span { font-size: 11px; opacity: 0.65; font-family: var(--mono, monospace); }
+.rs-quickgrid button[hidden] { display: none; }

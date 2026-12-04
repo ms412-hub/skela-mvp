@@ -244,7 +244,7 @@ export function setTool(t: Tool) {
   if (t !== 'room' && S.roomStart) endRoom()
   if (t !== 'select') select(null)
   renderHint()
-  viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
+  document.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t))) // 위 줄 가구·벽 칸 포함
 }
 export function renderHint() {
   if (S.pick) { hintEl.textContent = pickHint(); return }

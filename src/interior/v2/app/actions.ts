@@ -15,6 +15,7 @@ import { saveFile } from './files.ts'
 import { openExport } from './exporter.ts'
 import { openFile } from './fileDialog.ts'
 import { endRoom, endWall, renderHint, roomKey, setTool } from './input.ts'
+import { toggleQuick } from './housingUi.ts'
 import { cancelDraft, draftStart, hasDraft, typedKey } from './cadView.ts'
 import { camById, commit, commitProject, findSel, redo, select, switchFloor, undo } from './store.ts'
 import { fit, setView } from './view.ts'
@@ -261,6 +262,7 @@ export function initActions() {
     else if (k === 'v') setTool('select')
     else if (k === 'l') setTool('wall')
     else if (k === 'm') setTool('room')
+    else if (k === 'q') toggleQuick()
     else if (k === 'o') setTool('door')
     else if (k === 'n') setTool('window')
     else if (k === 'd') setTool('dim')
