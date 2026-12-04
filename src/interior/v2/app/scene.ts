@@ -18,6 +18,8 @@ import { commit } from './store.ts'
 import { wallsToFloorGap } from '../house.ts'
 import { buildRoof } from './roofMesh.ts'
 import { isFree, snapToWall, walkSolids } from '../placement.ts'
+import { applySection } from './section.ts'
+import { syncUnderlay } from './underlay.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -127,6 +129,8 @@ export function rebuild() {
   applyHighlight()
   attachGizmo()
   updateCamHelpers()
+  applySection()
+  syncUnderlay()
 }
 
 // 걷기에서 다른 층들(1층 밖에 나가면 보인다). rebuild가 걷기 보기에서만 만든다

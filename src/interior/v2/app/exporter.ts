@@ -13,6 +13,8 @@ import { PRESETS, makeCamera, type OutFormat, type SizeName, type VCamera } from
 import * as PR from '../project.ts'
 import { alphaBounds, asciiName, fileName, mtlText, outputSize, tiles, TILE_MAX } from '../exportJob.ts'
 import { CAMERA_ENABLED } from './config.ts'
+import type { OrthoView } from '../drawings.ts'
+import { renderDrawingTab } from './drawingExport.ts'
 import { check, esc, modal, opt } from './dom.ts'
 import { FORMAT_NAME, fname } from './labels.ts'
 import { addLights, aimSun, disposeGroup, threeCam } from './threeUtil.ts'
@@ -33,7 +35,7 @@ let ctx: ExportCtx
 export function initExport(c: ExportCtx) { ctx = c }
 
 let expRenderer: THREE.WebGLRenderer | null = null
-function exportRenderer() {
+export function exportRenderer() {
   if (!expRenderer) {
     expRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
     expRenderer.setPixelRatio(1)
@@ -42,20 +44,29 @@ function exportRenderer() {
   }
   return expRenderer
 }
-type ImgOpts = { format: OutFormat; transparent: boolean; onlyFurniture?: string }
+// flat: 그림자 없이 고른 빛 (도면·전개도처럼 면마다 밝기가 크게 다르지 않게)
+export type ImgOpts = { format: OutFormat; transparent: boolean; onlyFurniture?: string; flat?: boolean }
 const LINE_COLOR = 0x1d2120
-const BG = { png: '#eef0ec', jpg: '#eef0ec', line: '#ffffff', colorline: '#f6f4ef' } as const
+export const BG = { png: '#eef0ec', jpg: '#eef0ec', line: '#ffffff', colorline: '#f6f4ef' } as const
 
 // 내보내기 전용 장면: 도우미·격자 없음, 숨김·제외 가구 없음, 카메라 쪽 벽 잘라내기
 function buildExportScene(c: VCamera, o: ImgOpts) {
   const fl = ctx.project().floors.find((f) => f.id === c.floorId) ?? PR.currentFloor(ctx.project())
+  const hide = c.cutaway === 'auto' ? cutawayWalls(fl.plan, { x: c.pos.x, y: c.pos.y }) : new Set<string>()
+  const boxes = buildBoxesV2(fl.plan, o.onlyFurniture ? { onlyFurniture: o.onlyFurniture } : { forExport: true, hideWalls: hide })
+  const made = makeExportScene(o, P.planBounds(fl.plan), 0, (g, matFor) => addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: PR.exteriorColor(ctx.project()) }).meshes)
+  return { ...made, floor: fl }
+}
+
+// 내보내기 장면 틀: 배경·빛·재질(형식별)·선화 모서리. fill이 그룹에 메시를 넣고, 선을 그을 메시 목록을 돌려준다
+export type MatFor = (b: SceneBox) => THREE.Material
+export function makeExportScene(o: ImgOpts, sunB: { x0: number; y0: number; x1: number; y1: number }, top: number, fill: (g: THREE.Group, matFor: MatFor) => THREE.Mesh[]) {
   const s = new THREE.Scene()
   s.background = o.transparent ? null : new THREE.Color(BG[o.format])
   const lit = addLights(s)
-  aimSun(lit, P.planBounds(fl.plan))
-  lit.castShadow = o.format !== 'line'
-  const hide = c.cutaway === 'auto' ? cutawayWalls(fl.plan, { x: c.pos.x, y: c.pos.y }) : new Set<string>()
-  const boxes = buildBoxesV2(fl.plan, o.onlyFurniture ? { onlyFurniture: o.onlyFurniture } : { forExport: true, hideWalls: hide })
+  aimSun(lit, sunB, top)
+  lit.castShadow = o.format !== 'line' && !o.flat
+  if (o.flat) { lit.intensity = 0.7; s.add(new THREE.AmbientLight(0xffffff, 1.3)) }
   const lines = o.format === 'line' || o.format === 'colorline'
   const mats = new Map<string, THREE.Material>()
   const matFor = (b: SceneBox): THREE.Material => {
@@ -72,7 +83,7 @@ function buildExportScene(c: VCamera, o: ImgOpts) {
     return m
   }
   const g = new THREE.Group()
-  const meshes = addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: PR.exteriorColor(ctx.project()) }).meshes
+  const meshes = fill(g, matFor)
   s.add(g)
   const lineMats: LineMaterial[] = []
   if (lines) {
@@ -91,17 +102,15 @@ function buildExportScene(c: VCamera, o: ImgOpts) {
     geo.setPositions(pos)
     s.add(new LineSegments2(geo, lm))
   }
-  return { scene: s, lineMats, floor: fl }
+  return { scene: s, lineMats, group: g }
 }
 
-// 큰 이미지는 2048px 이하 조각으로 그려서 이어 붙인다. 선 굵기는 긴 변 1920 기준 1.5px에 비례
-export async function renderImage(c: VCamera, o: ImgOpts, w: number, h: number, onProgress?: (r: number) => void): Promise<HTMLCanvasElement> {
+// 카메라 하나로 장면을 그려 캔버스로 (큰 그림은 조각으로 나눠 그린다)
+export async function drawScene(s: THREE.Scene, lineMats: LineMaterial[], cam: THREE.PerspectiveCamera | THREE.OrthographicCamera, w: number, h: number, onProgress?: (r: number) => void): Promise<HTMLCanvasElement> {
   const r = exportRenderer()
-  const { scene: s, lineMats } = buildExportScene(c, o)
-  const cam = threeCam(c, 0, w / h)
   const out = document.createElement('canvas')
   out.width = w; out.height = h
-  const ctx = out.getContext('2d') as CanvasRenderingContext2D
+  const c2 = out.getContext('2d') as CanvasRenderingContext2D
   const maxTex = Math.min(TILE_MAX, r.capabilities.maxTextureSize || TILE_MAX)
   const ts = tiles(w, h, maxTex)
   const lw = Math.max(1, 1.5 * (Math.max(w, h) / 1920))
@@ -113,18 +122,37 @@ export async function renderImage(c: VCamera, o: ImgOpts, w: number, h: number, 
     cam.setViewOffset(w, h, t.x, t.y, t.w, t.h)
     cam.updateProjectionMatrix()
     r.render(s, cam)
-    ctx.drawImage(r.domElement, t.x, t.y)
+    c2.drawImage(r.domElement, t.x, t.y)
     onProgress?.((i + 1) / ts.length)
     await new Promise((res) => setTimeout(res, 0))
   }
-  disposeGroup(s)
-  if (o.format === 'jpg') { // JPG는 투명이 없으니 배경을 깔아 준다
-    const flat = document.createElement('canvas'); flat.width = w; flat.height = h
-    const fc = flat.getContext('2d') as CanvasRenderingContext2D
-    fc.fillStyle = BG.jpg; fc.fillRect(0, 0, w, h); fc.drawImage(out, 0, 0)
-    return flat
-  }
+  cam.clearViewOffset()
   return out
+}
+// 도면용 직교 카메라 (drawings.ts의 OrthoView)
+export function orthoCam(v: OrthoView): THREE.OrthographicCamera {
+  const cam = new THREE.OrthographicCamera(-v.width / 2, v.width / 2, v.height / 2, -v.height / 2, v.near, v.far)
+  cam.up.set(...v.up)
+  cam.position.set(...v.pos)
+  cam.lookAt(...v.target)
+  cam.updateProjectionMatrix()
+  cam.updateMatrixWorld(true)
+  return cam
+}
+
+// 큰 이미지는 2048px 이하 조각으로 그려서 이어 붙인다. 선 굵기는 긴 변 1920 기준 1.5px에 비례
+export async function renderImage(c: VCamera, o: ImgOpts, w: number, h: number, onProgress?: (r: number) => void): Promise<HTMLCanvasElement> {
+  const { scene: s, lineMats } = buildExportScene(c, o)
+  const out = await drawScene(s, lineMats, threeCam(c, 0, w / h), w, h, onProgress)
+  disposeGroup(s)
+  return o.format === 'jpg' ? flatten(out) : out
+}
+// JPG는 투명이 없으니 배경을 깔아 준다
+export function flatten(cv: HTMLCanvasElement, bg: string = BG.jpg): HTMLCanvasElement {
+  const flat = document.createElement('canvas'); flat.width = cv.width; flat.height = cv.height
+  const fc = flat.getContext('2d') as CanvasRenderingContext2D
+  fc.fillStyle = bg; fc.fillRect(0, 0, cv.width, cv.height); fc.drawImage(cv, 0, 0)
+  return flat
 }
 const ASSET_README = 'Archi Build 3D export\nunits: 1 = 1 m, Y up, right-handed\nfront of furniture: +Z\nsingle item: origin at bottom center\n'
 
@@ -203,11 +231,12 @@ export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean):
   return { root: rootG, count, size }
 }
 
-export function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
+export type ExportTab = 'image' | 'sprite' | '3d' | 'drawing'
+export function openExport(tab: ExportTab, camId?: string) {
   const firstCam = CAMERA_ENABLED ? camId ?? (ctx.sel()?.kind === 'camera' ? ctx.sel()!.id : ctx.project().cameras[0]?.id) : undefined
   const { el, close } = modal(`<h3>내보내기</h3>
     <div class="rs-tabs" role="tablist">
-      <button role="tab" data-tab="image">이미지</button><button role="tab" data-tab="sprite">가구 스프라이트</button><button role="tab" data-tab="3d">3D 파일</button>
+      <button role="tab" data-tab="image">이미지</button><button role="tab" data-tab="sprite">가구 스프라이트</button><button role="tab" data-tab="3d">3D 파일</button><button role="tab" data-tab="drawing">도면 (입면·조감도)</button>
     </div>
     <div class="rs-exp" id="x-body"></div>
     <div class="rs-progress" id="x-prog" hidden><i></i></div>
@@ -224,12 +253,13 @@ export function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
   const run = async (fn: () => Promise<void>) => {
     if (busy) return
     busy = true; out.innerHTML = ''; setProg(0)
-    try { await fn() } catch (e) { out.innerHTML = `<p class="rs-err">${esc((e as Error).message || '내보내기에 실패했어요.')}</p>` }
+    try { await fn() } catch (e) { console.error(e); out.innerHTML = `<p class="rs-err">${esc((e as Error).message || '내보내기에 실패했어요.')}</p>` }
     busy = false; setProg(null)
   }
-  const show = (t: 'image' | 'sprite' | '3d') => {
+  const show = (t: ExportTab) => {
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)))
     out.innerHTML = ''
+    if (t === 'drawing') { renderDrawingTab({ body, out, run, setProg }); return }
     if (t === 'image') {
       const c = ctx.camById(firstCam ?? '')
       body.innerHTML = `<div class="rs-fields">
@@ -334,6 +364,6 @@ export function openExport(tab: 'image' | 'sprite' | '3d', camId?: string) {
       }))
     }
   }
-  el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab as 'image' | 'sprite' | '3d')))
+  el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab as ExportTab)))
   show(tab)
 }

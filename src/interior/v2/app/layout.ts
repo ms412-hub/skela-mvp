@@ -2,6 +2,7 @@
 import { TEMPLATES } from '../../templates.ts'
 import { CAMERA_ENABLED } from './config.ts'
 import { themeSegHtml } from './theme.ts'
+import { drawingsHtml } from './drawingsHtml.ts'
 
 export function layoutHtml(): string {
   return `
@@ -30,6 +31,7 @@ export function layoutHtml(): string {
   <aside class="rs-left">
     <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
     ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><label class="rs-check"><input type="checkbox" id="rs-previewon" checked> 미리보기 창 표시 (카메라를 고르면 뜸)</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
+    ${drawingsHtml()}
     <section class="rs-sec"><h2>가구 넣기</h2><div class="rs-cat" id="rs-cat"></div></section>
     <section class="rs-sec"><h2>방 구성</h2><ul class="rs-tree" id="rs-tree"></ul></section>
   </aside>

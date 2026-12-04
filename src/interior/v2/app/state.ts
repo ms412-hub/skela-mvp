@@ -8,6 +8,7 @@ import type { Sel, Tool, View } from './types.ts'
 import type { WallFade, DoorLeaf } from './sceneBoxes.ts'
 import type { Solid } from '../arrival.ts'
 import type { WalkSolid } from '../placement.ts'
+import type { Section } from '../drawings.ts'
 import { STORE_KEY, OLD_STORE_KEYS, coarse } from './config.ts'
 import { browserKV, ensureLibrary, importOldSaves, loadBuilding } from '../library.ts'
 
@@ -33,6 +34,9 @@ export const S = {
   tool: 'select' as Tool,
   view: '3d' as View,
   stack: false, // 전체 층 쌓아 보기 (보기 전용)
+  section: { mode: 'off', t: 0.5, flip: false } as Section, // 단면 자르기 (3D 화면, 저장하지 않는 보기 설정)
+  pick: null as null | 'unfold' | 'calib', // 화면에서 고르는 중: 전개도 방 · 밑그림 두 점
+  calibPts: [] as Vec[],
   gizmoMode: 'translate' as 'translate' | 'rotate',
   gizmoOn: !coarse,
   autoPlace: loadAutoPlace(), // 가구 자동 정렬(벽에 붙기·겹침 막기). 끄면 손으로 자유롭게 놓는다

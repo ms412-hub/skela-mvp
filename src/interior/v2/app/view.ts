@@ -13,6 +13,8 @@ import { commitPilot, updateCamHelpers } from './cameras.ts'
 import { leaveImmersive } from './walk.ts'
 import { setTool } from './input.ts'
 import { renderPanels } from './panels.ts'
+import { applySection } from './section.ts'
+import { syncUnderlay } from './underlay.ts'
 
 /* ───── 편집 카메라와 보기 ───── */
 export const activeOrbit = () => (S.view === 'plan' ? orbitPlan : orbit3d)
@@ -102,6 +104,8 @@ export function setView(v: View) {
   setWallBlend(v !== 'walk')
   attachGizmo()
   updateCamHelpers()
+  applySection()
+  syncUnderlay()
   renderPanels()
 }
 export function setWallBlend(on: boolean) {

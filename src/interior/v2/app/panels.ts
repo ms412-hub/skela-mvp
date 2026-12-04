@@ -13,6 +13,7 @@ import { findSel, floorName, hist } from './store.ts'
 import { root, viewEl } from './elements.ts'
 import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
+import { syncDrawingsUi } from './drawingsUi.ts'
 
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
@@ -158,6 +159,7 @@ export function renderPanels() {
   sh.dataset.mode = S.view
   sh.hidden = S.stack || !CAMERA_ENABLED || !SHUTTER_ENABLED
   renderHint()
+  syncDrawingsUi()
 }
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다

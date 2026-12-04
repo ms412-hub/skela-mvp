@@ -16,6 +16,8 @@ import { interact, lockMouse, mouseLocked } from './walk.ts'
 import { activeOrbit, applyLook } from './view.ts'
 import { commitPilot, pilotLook, updateCamHelpers } from './cameras.ts'
 import { isFree, snapToWall } from '../placement.ts'
+import { cutAway } from './section.ts'
+import { pickClick, pickHint } from './drawingsUi.ts'
 
 /* ───── 입력 ───── */
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
@@ -33,6 +35,7 @@ export function pick(e: PointerEvent, skipFloorItems = false): Ref | null {
   for (const h of ray.intersectObjects(world.children, true)) {
     const ref = h.object.userData.ref as Ref | undefined
     if (!ref || !h.object.visible) continue
+    if (cutAway(h.point)) continue // 단면으로 잘려 안 보이는 자리
     if (skipFloorItems && ref.kind === 'furniture' && isFloorItem(ref.id)) continue
     const mat = (h.object as THREE.Mesh).material as THREE.MeshStandardMaterial
     if (ref.kind !== 'furniture' && mat.transparent && mat.opacity < 0.5) continue
@@ -131,6 +134,7 @@ export function bodyBeatsGizmo(e: PointerEvent | MouseEvent): boolean {
 }
 
 export function onClick(e: PointerEvent) {
+  if (pickClick(e)) return
   if (S.tool === 'wall') {
     const g = groundPoint(e)
     if (!g) return
@@ -168,6 +172,7 @@ export function setTool(t: Tool) {
   viewEl.querySelectorAll<HTMLButtonElement>('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)))
 }
 export function renderHint() {
+  if (S.pick) { hintEl.textContent = pickHint(); return }
   if (S.view === 'walk') { hintEl.textContent = coarse ? '화면을 끌어 둘러보고, ▲▼ 앞뒤 · ◀▶ 옆으로 걸어요. 오르는 계단은 위층, 옆 내려가는 계단은 아래층.' : (mouseLocked() ? 'W A S D 걷기 · 마우스로 둘러보기 · F 또는 클릭 상호작용 · G 전체화면 · H 건물 쪽 보기 · Esc 마우스 풀기' : '화면을 클릭하면 마우스로 둘러봐요 · W A S D 걷기 · F 상호작용 · G 전체화면 · H 건물 쪽 보기 · P 프레임 표시 · Shift 빨리'); return }
   if (S.view === 'cam' && !PILOT_ENABLED) { hintEl.textContent = '카메라 시점이에요. 밝은 틀 안이 내보내기에 찍혀요. 위의 3D를 누르면 편집으로 돌아가요.'; return }
   if (S.view === 'cam') { hintEl.textContent = coarse ? '끌어서 둘러보고 화살표로 움직여요. −/+ 로 확대, 동그란 버튼으로 찰칵.' : '끌어서 둘러보고 W A S D로 이동, Q·E 높이, 휠로 확대. Space나 동그란 버튼으로 찰칵.'; return }
