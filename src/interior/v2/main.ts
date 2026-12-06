@@ -146,7 +146,7 @@ initHome()
 initDrawings()
 initCad()
 initHousing()
-initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView })
+initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView, models: () => S.models })
 initDownloads()
 
 rebuild()

@@ -151,3 +151,23 @@ test('출처: 자동 생성 파일·가져오기 도구·출처 문서·Kenney �
   assert.match(credits, /Kenney/); assert.match(credits, /CC0/)
   assert.match(fs.readFileSync('src/interior/v2/kenney/LICENSE-Kenney.txt', 'utf8'), /Creative Commons Zero, CC0/)
 })
+
+test('3D 파일용 모델: m 단위로 굳힌 모양이 가구 크기(바꾼 크기 포함)와 맞고, 대표 색만 바뀐다', async () => {
+  const THREE = await import('three')
+  const { bakedModelMeshes } = await import('../src/interior/v2/app/models.ts')
+  const t = furnitureTypeV2('k_bedDouble')!
+  const mat = (c: string) => Object.assign(new THREE.MeshBasicMaterial(), { name: c })
+  for (const f of [{ type: t.id, w: t.w, h: t.h, d: t.d }, { type: t.id, w: t.w * 1.5, h: t.h * 0.8, d: t.d, color: '#123456' }]) {
+    const ms = bakedModelMeshes(f, mat)!
+    assert.equal(ms.length, t.model!.parts.length)
+    const bb = new THREE.Box3(); for (const m of ms) bb.union(new THREE.Box3().setFromObject(m))
+    const s = bb.getSize(new THREE.Vector3())
+    assert.ok(Math.abs(s.x - f.w / 100) < 0.011 && Math.abs(s.y - f.h / 100) < 0.011 && Math.abs(s.z - f.d / 100) < 0.011, `${s.toArray()} vs ${f.w},${f.h},${f.d}`)
+    assert.ok(Math.abs(bb.min.y) < 0.011, '바닥이 0')
+    const names = ms.map((m) => (m.material as THREE.Material).name)
+    if (f.color) assert.ok(names.includes('#123456') && !names.includes(t.color), '대표 색이 바뀜')
+    else assert.ok(names.includes(t.color))
+    for (const m of ms) assert.ok(m.geometry.getAttribute('normal'), '법선 있음')
+  }
+  assert.equal(bakedModelMeshes({ type: 'bed', w: 100, h: 50, d: 200 }, mat), null, '기본 상자 가구는 모델 없음')
+})

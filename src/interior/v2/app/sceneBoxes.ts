@@ -16,7 +16,7 @@ export type BuiltBoxes = { meshes: THREE.Mesh[]; furn: Map<string, THREE.Group>;
 // 상자 목록 → 메시. 가구는 가구 묶음(회전 기준)으로 넣는다. elev: 층 높이. interactive: 편집 대상 층인지
 // 바깥벽 겉면: 층마다 실내 벽 색이 달라도 집 바깥은 한 색으로 보이게, 벽의 바깥쪽 면에 얇은 겉면을 붙인다
 export type ExteriorSkin = { color: string }
-// models: 모델이 있는 가구는 상자 대신 모델로 보여 준다(편집 화면만. 내보내기·도면은 상자 그대로)
+// models: 모델이 있는 가구는 상자 대신 모델로 보여 준다. 이때 meshes(내보내기 선화용)는 숨긴 상자 대신 모델 메시를 담는다
 export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin, models = false): BuiltBoxes {
   const furn = new Map<string, THREE.Group>()
   const fades: WallFade[] = [], solids: Solid[] = [], doors: DoorLeaf[] = []
@@ -101,7 +101,10 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
     }
     target.add(mesh)
   }
-  if (models) dressModels(groups, p)
+  if (models) {
+    const mm = dressModels(groups, p, matFor && ((color) => matFor({ kind: 'furniture', id: 'model', color, cx: 0, cy: 0, cz: 0, w: 1, h: 1, d: 1, rotDeg: 0 })))
+    return { meshes: [...meshes.filter((m) => m.visible), ...mm], furn, fades, solids, doors }
+  }
   return { meshes, furn, fades, solids, doors }
 }
 
