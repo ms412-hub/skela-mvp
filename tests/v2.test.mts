@@ -12,10 +12,11 @@ import { outputSize, tiles, fileName, alphaBounds, mtlText, asciiName, toAssetMe
 
 const plan64 = () => TEMPLATES.find((t) => t.id === 'corridor64')!.build()
 
-test('v2 목록: 기존 23종 + 계단 + 드레스룸 5종 + 세탁 2종, 모두 분류·팩이 있고 100종 이하', () => {
-  assert.equal(CATALOG_V2.length, 32)
+test('v2 목록: 기본 32종(기존 23 + 계단 + 드레스룸 5 + 세탁 2) + Kenney 99종, 모두 분류·팩·공간이 있고 MAX_TYPES 이하', () => {
+  assert.equal(CATALOG_V2.filter((t) => t.pack === 'core_free').length, 32)
+  assert.equal(CATALOG_V2.filter((t) => t.pack === 'kenney').length, 99)
   assert.ok(CATALOG_V2.length <= MAX_TYPES)
-  for (const t of CATALOG_V2) { assert.ok(t.category); assert.equal(t.pack, 'core_free') }
+  for (const t of CATALOG_V2) { assert.ok(t.category); assert.ok(t.pack === 'core_free' || t.pack === 'kenney'); assert.ok(t.rooms.length >= 1) }
   assert.equal(CATALOG_V2.find((t) => t.id === 'stairs')!.category, 'architecture')
 })
 

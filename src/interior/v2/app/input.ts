@@ -15,7 +15,7 @@ import { camById, commit, commitProject, select } from './store.ts'
 import { interact, lockMouse, mouseLocked } from './walk.ts'
 import { activeOrbit, applyLook, setView } from './view.ts'
 import { commitPilot, pilotLook, updateCamHelpers } from './cameras.ts'
-import { isFree, snapToWall } from '../placement.ts'
+import { FLOOR_ITEMS, isFree, snapToWall } from '../placement.ts'
 import { cutAway } from './section.ts'
 import { pickClick, pickHint } from './drawingsUi.ts'
 import { annoClick, annoHint, annoMove, cancelDraft, isAnnoTool, pickAnno } from './cadView.ts'
@@ -30,7 +30,6 @@ export function setRay(e: PointerEvent | MouseEvent) {
   ray.setFromCamera(ndc, S.camera)
 }
 // 바닥에 까는 가구(타일·러그)는 바닥처럼 다룬다: 클릭으로는 고르지 않는다(방 구성 목록에서 고른다)
-export const FLOOR_ITEMS = new Set(['tile', 'floortile', 'rug'])
 const isFloorItem = (id: string) => FLOOR_ITEMS.has(S.plan.furniture.find((f) => f.id === id)?.type ?? '')
 export function pick(e: PointerEvent, skipFloorItems = false): Ref | null {
   setRay(e)

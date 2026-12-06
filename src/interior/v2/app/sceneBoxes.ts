@@ -6,6 +6,7 @@ import type { SceneBox } from '../../geometry.ts'
 import type { Ref } from './types.ts'
 import type { Solid } from '../arrival.ts'
 import { isOutside } from '../house.ts'
+import { dressModels } from './models.ts'
 
 export type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
@@ -15,7 +16,8 @@ export type BuiltBoxes = { meshes: THREE.Mesh[]; furn: Map<string, THREE.Group>;
 // 상자 목록 → 메시. 가구는 가구 묶음(회전 기준)으로 넣는다. elev: 층 높이. interactive: 편집 대상 층인지
 // 바깥벽 겉면: 층마다 실내 벽 색이 달라도 집 바깥은 한 색으로 보이게, 벽의 바깥쪽 면에 얇은 겉면을 붙인다
 export type ExteriorSkin = { color: string }
-export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin): BuiltBoxes {
+// models: 모델이 있는 가구는 상자 대신 모델로 보여 준다(편집 화면만. 내보내기·도면은 상자 그대로)
+export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin, models = false): BuiltBoxes {
   const furn = new Map<string, THREE.Group>()
   const fades: WallFade[] = [], solids: Solid[] = [], doors: DoorLeaf[] = []
   const b = P.planBounds(p)
@@ -99,6 +101,7 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
     }
     target.add(mesh)
   }
+  if (models) dressModels(groups, p)
   return { meshes, furn, fades, solids, doors }
 }
 

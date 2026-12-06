@@ -12,6 +12,7 @@ import type { Section } from '../drawings.ts'
 import { STORE_KEY, OLD_STORE_KEYS, coarse } from './config.ts'
 import { TIMES, type TimeOfDay } from '../housing.ts'
 import { browserKV, ensureLibrary, importOldSaves, loadBuilding } from '../library.ts'
+import { loadModelsOn } from './models.ts'
 
 // 건물 목록에서 마지막으로 열었던 건물을 연다. 목록이 처음이면 예전 한 건물 저장분(STORE_KEY)을 첫 건물로 옮긴다
 export const kv = browserKV()
@@ -50,6 +51,7 @@ export const S = {
   wallStart: null as Vec | null,
   roomStart: null as Vec | null, // 방 도구: 첫 모서리
   tod: loadTod(),
+  models: loadModelsOn(), // Kenney 가구를 모델로 보기 (끄면 상자로 보여 비교할 수 있다)
   cad: loadCad(), // 평면 화면을 CAD 도면처럼 (어두운 바탕·치수·축선·방 이름)
   typed: '', // 벽·선·치수를 그리는 중에 숫자로 친 길이(cm)
   lastG: null as Vec | null, // 그리는 중 마지막 마우스 자리(맞춘 뒤)

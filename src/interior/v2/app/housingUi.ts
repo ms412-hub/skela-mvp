@@ -7,33 +7,81 @@ import { commit, select } from './store.ts'
 import { toast } from './dom.ts'
 import { fit } from './view.ts'
 import { setTool } from './input.ts'
-import { CATALOG_V2, CATEGORY_NAME, type Category } from '../catalog2.ts'
+import { CATALOG_V2, CATEGORY_NAME, PACK_NAME, ROOM_NAME, ROOM_ORDER, furnitureTypeV2, matchType, type Category, type FurnitureTypeV2, type Pack, type Room } from '../catalog2.ts'
+import { watchThumbs } from './thumbs.ts'
+import { MODELS_KEY } from './models.ts'
 
 const ICON: Record<TimeOfDay, string> = { morning: '🌅', day: '☀️', evening: '🌇', night: '🌙' }
 export function todHtml(): string {
-  return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}</div>`
+  return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}<button data-models aria-pressed="${S.models}" title="K 표시 가구를 모델로 볼지, 상자로 볼지 (비교용)">🪑 모델로 보기</button></div>`
 }
-/* 위 줄의 "가구 · 벽" 칸: 누르면 아래로 내려와서, 왼쪽에서 다른 일을 하면서도 가구·벽을 바로 놓는다 */
+/* 위 줄의 "가구 · 벽" 칸: 누르면 아래로 내려와서, 왼쪽에서 다른 일을 하면서도 가구·벽을 바로 놓는다.
+   가구가 많아져도 찾기 쉽게: 미리보기 그림, 분류·공간·팩 거르기, ★ 즐겨찾기, 최근 쓴 것, 이름·영어·찾기 말 찾기 */
 const QCATS: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
+const PACKS: Pack[] = ['core_free', 'kenney']
 const BUILD: [string, string, string][] = [['select', '선택', 'V'], ['wall', '벽 그리기', 'L'], ['room', '방 만들기', 'M'], ['door', '문', 'O'], ['window', '창문', 'N']]
+const FAV_KEY = 'archi-build-favs', RECENT_KEY = 'archi-build-recent', RECENT_MAX = 12
+const loadList = (k: string): string[] => { try { const v = JSON.parse(localStorage.getItem(k) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && furnitureTypeV2(x)) : [] } catch { return [] } }
+const saveList = (k: string, v: string[]) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장 못 해도 이번엔 그대로 */ } }
+const favs = new Set(loadList(FAV_KEY))
+let recent = loadList(RECENT_KEY)
+const F = { cat: '', room: '', pack: '', set: '' as '' | 'fav' | 'recent' }
+const chip = (attr: string, val: string, label: string, n: number | null, on: boolean) => `<button data-${attr}="${val}" aria-pressed="${on}">${label}${n === null ? '' : ` <i>${n}</i>`}</button>`
+const card = (t: FurnitureTypeV2) => `<div class="rs-qcard" data-card="${t.id}"><button data-add="${t.id}" data-cat="${t.category}" data-name="${t.name}" data-pack="${t.pack}" title="${t.name} 넣기 · ${t.w}×${t.d}×${t.h}cm${t.pack === 'kenney' ? ' · Kenney (CC0)' : ''}"><img data-thumb="${t.id}" alt="" width="64" height="64" /><b>${t.name}</b><span>${t.w}×${t.d}${t.pack === 'kenney' ? ' <em class="rs-kbadge">K</em>' : ''}</span></button><button class="rs-qfav" data-fav="${t.id}" aria-pressed="${favs.has(t.id)}" aria-label="${t.name} 즐겨찾기" title="즐겨찾기">★</button></div>`
 export function quickHtml(): string {
+  const n = (f: (t: FurnitureTypeV2) => boolean) => CATALOG_V2.filter(f).length
   return `<div class="rs-quickwrap">
   <button class="rs-btn" id="rs-quick-btn" aria-expanded="false" aria-controls="rs-quick" title="가구·벽 칸 열기 (Q)">🛋 가구 · 벽 <span class="rs-caret">▾</span></button>
   <div class="rs-quick" id="rs-quick" role="dialog" aria-label="가구 · 벽 놓기" hidden>
     <div class="rs-quickhead"><b>짓기</b><button class="rs-quickx" data-quick="close" aria-label="닫기" title="닫기 (Q)">✕</button></div>
-    <div class="rs-quickbuild">${BUILD.map(([t, n, k]) => `<button data-tool="${t}" aria-pressed="false">${n} <kbd>${k}</kbd></button>`).join('')}</div>
-    <div class="rs-quickhead"><b>가구 넣기</b><small>누르면 방에 놓여요 · 칸은 열려 있어요</small></div>
-    <input type="search" id="rs-quickq" class="rs-catq" placeholder="가구 찾기 (예: 침대)" aria-label="가구 찾기" />
-    <div class="rs-quickcats" role="group" aria-label="분류"><button data-qcat="" aria-pressed="true">전체</button>${QCATS.map((c) => `<button data-qcat="${c}" aria-pressed="false">${CATEGORY_NAME[c]}</button>`).join('')}</div>
-    <div class="rs-quickgrid">${CATALOG_V2.map((t) => `<button data-add="${t.id}" data-cat="${t.category}" data-name="${t.name}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('')}</div>
+    <div class="rs-quickbuild">${BUILD.map(([t, nm, k]) => `<button data-tool="${t}" aria-pressed="false">${nm} <kbd>${k}</kbd></button>`).join('')}</div>
+    <div class="rs-quickhead"><b>가구 넣기</b><small id="rs-qcount">${CATALOG_V2.length}개</small><small class="rs-qtip">누르면 방에 놓여요 · 칸은 열려 있어요</small></div>
+    <input type="search" id="rs-quickq" class="rs-catq" placeholder="찾기: 이름·공간·영어 (예: 침대, 주방 의자, sofa)" aria-label="가구 찾기" />
+    <div class="rs-quickcats" role="group" aria-label="보기">${chip('qset', '', '전체', null, true)}${chip('qset', 'fav', '★ 즐겨찾기', favs.size, false)}${chip('qset', 'recent', '🕘 최근 쓴 것', recent.length, false)}</div>
+    <div class="rs-quickcats" role="group" aria-label="분류"><span class="rs-qlab">분류</span>${chip('qcat', '', '전체', null, true)}${QCATS.map((c) => chip('qcat', c, CATEGORY_NAME[c], n((t) => t.category === c), false)).join('')}</div>
+    <div class="rs-quickcats" role="group" aria-label="공간"><span class="rs-qlab">공간</span>${chip('qroom', '', '전체', null, true)}${ROOM_ORDER.filter((r) => n((t) => t.rooms.includes(r))).map((r) => chip('qroom', r, ROOM_NAME[r], n((t) => t.rooms.includes(r)), false)).join('')}</div>
+    <div class="rs-quickcats" role="group" aria-label="팩"><span class="rs-qlab">팩</span>${chip('qpack', '', '전체', null, true)}${PACKS.map((p) => chip('qpack', p, PACK_NAME[p], n((t) => t.pack === p), false)).join('')}</div>
+    <div class="rs-quickgrid" id="rs-quickgrid">${CATALOG_V2.map(card).join('')}</div>
+    <p class="rs-qempty" id="rs-qempty" hidden>맞는 가구가 없어요. 거르기를 풀거나 다른 말로 찾아 보세요.</p>
+    <p class="rs-qcredit">K 표시 가구: <a href="https://kenney.nl/assets/furniture-kit" target="_blank" rel="noopener">Kenney Furniture Kit</a> · CC0 (자유 이용) · 나머지는 아르키 빌드 기본 상자 가구</p>
   </div>
 </div>`
 }
-let qcat = ''
-function filterQuick() {
+// 지금 거르기로 보이는 가구 id (최근 쓴 것은 쓴 순서대로)
+export function quickVisible(): string[] {
   const q = (document.getElementById('rs-quickq') as HTMLInputElement | null)?.value.trim() ?? ''
-  document.querySelectorAll<HTMLElement>('#rs-quick [data-add]').forEach((b) => { b.hidden = !!(qcat && b.dataset.cat !== qcat) || !!(q && !(b.dataset.name ?? '').includes(q)) })
-  document.querySelectorAll<HTMLElement>('#rs-quick [data-qcat]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.qcat === qcat)))
+  const list = F.set === 'recent' ? recent.map((id) => furnitureTypeV2(id)!).filter(Boolean) : CATALOG_V2
+  return list.filter((t) => (!F.cat || t.category === F.cat) && (!F.room || t.rooms.includes(F.room as Room)) && (!F.pack || t.pack === F.pack) && (F.set !== 'fav' || favs.has(t.id)) && (!q || matchType(t, q))).map((t) => t.id)
+}
+function filterQuick() {
+  const grid = document.getElementById('rs-quickgrid')
+  if (!grid) return
+  const vis = quickVisible(), on = new Set(vis)
+  grid.querySelectorAll<HTMLElement>('[data-card]').forEach((c) => { const v = on.has(c.dataset.card!); c.hidden = !v; (c.querySelector('[data-add]') as HTMLElement).hidden = !v })
+  if (F.set === 'recent') for (const id of vis) { const c = grid.querySelector(`[data-card="${id}"]`); if (c) grid.appendChild(c) } // 최근 쓴 순서로
+  else for (const t of CATALOG_V2) { const c = grid.querySelector(`[data-card="${t.id}"]`); if (c) grid.appendChild(c) }
+  const pressed = (attr: string, val: string) => document.querySelectorAll<HTMLElement>(`#rs-quick [data-${attr}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute(`data-${attr}`) === val)))
+  pressed('qcat', F.cat); pressed('qroom', F.room); pressed('qpack', F.pack); pressed('qset', F.set)
+  const cnt = document.getElementById('rs-qcount')
+  if (cnt) cnt.textContent = vis.length === CATALOG_V2.length ? `${vis.length}개` : `${vis.length} / ${CATALOG_V2.length}개`
+  const empty = document.getElementById('rs-qempty')
+  if (empty) empty.hidden = vis.length > 0
+  const setN = (v: string, n: number) => { const i = document.querySelector(`#rs-quick [data-qset="${v}"] i`); if (i) i.textContent = String(n) }
+  setN('fav', favs.size); setN('recent', recent.length)
+  watchThumbs(grid)
+}
+// 가구를 넣으면 최근 쓴 것 맨 앞에 (어느 칸에서 넣었든)
+export function noteRecent(id: string) {
+  if (!furnitureTypeV2(id)) return
+  recent = [id, ...recent.filter((x) => x !== id)].slice(0, RECENT_MAX)
+  saveList(RECENT_KEY, recent)
+  if (quickOpen()) filterQuick()
+}
+function toggleFav(id: string) {
+  if (favs.has(id)) favs.delete(id); else favs.add(id)
+  saveList(FAV_KEY, [...favs])
+  document.querySelectorAll<HTMLElement>(`[data-fav="${id}"]`).forEach((b) => b.setAttribute('aria-pressed', String(favs.has(id))))
+  filterQuick()
 }
 export function toggleQuick(open?: boolean) {
   const el = document.getElementById('rs-quick'), btn = document.getElementById('rs-quick-btn')
@@ -41,7 +89,7 @@ export function toggleQuick(open?: boolean) {
   const on = open ?? el.hidden
   el.hidden = !on
   btn.setAttribute('aria-expanded', String(on))
-  if (on) syncHousing()
+  if (on) { syncHousing(); filterQuick() }
 }
 export const quickOpen = () => !(document.getElementById('rs-quick')?.hidden ?? true)
 
@@ -55,6 +103,15 @@ export function setTod(t: TimeOfDay) {
   rebuild() // 낮으로 돌아오면 켜 둔 조명도 같이 꺼진다
   syncHousing()
   toast(`${TIMES[t].label} 조명이에요.${TIMES[t].lamps ? ' 천장 조명이 켜졌어요.' : ''}`)
+}
+
+// K 가구를 모델로 볼지 상자로 볼지 (같은 방에서 바로 비교)
+export function setModels(on: boolean) {
+  S.models = on
+  try { localStorage.setItem(MODELS_KEY, on ? 'on' : 'off') } catch { /* 무시 */ }
+  document.querySelectorAll('[data-models]').forEach((b) => b.setAttribute('aria-pressed', String(on)))
+  rebuild()
+  toast(on ? 'K 가구를 모델로 보여요.' : 'K 가구를 상자로 보여요. (충돌·도면은 원래 이 상자로 계산해요)')
 }
 
 /* 손님 부탁: 진행(걸어 봤는지·찍었는지)은 이 브라우저에만 기억 */
@@ -101,17 +158,29 @@ export function initHousing() {
     e.preventDefault()
     const q = document.getElementById('rs-quickq') as HTMLInputElement | null
     if (q && q.value) { q.value = ''; filterQuick(); return }
+    if (F.cat || F.room || F.pack || F.set) { F.cat = F.room = F.pack = ''; F.set = ''; filterQuick(); return } // 거르기도 한 번에 푼다
     toggleQuick(false); document.getElementById('rs-quick-btn')?.focus()
   })
   window.addEventListener('archi-save', (e) => { if (/\.(png|jpe?g|svg|zip|glb|obj)$/i.test(String((e as CustomEvent).detail))) markMission('shot') })
   document.addEventListener('click', (e) => {
-    const q = (e.target as HTMLElement).closest<HTMLElement>('#rs-quick-btn, [data-quick], [data-qcat]')
+    const add = (e.target as HTMLElement).closest<HTMLElement>('[data-add]')
+    if (add?.dataset.add) noteRecent(add.dataset.add)
+    if ((e.target as HTMLElement).closest('[data-quickopen]')) { toggleQuick(true); document.getElementById('rs-quickq')?.focus(); return }
+    const q = (e.target as HTMLElement).closest<HTMLElement>('#rs-quick-btn, [data-quick], [data-qcat], [data-qroom], [data-qpack], [data-qset], [data-fav]')
     if (q) {
       if (q.id === 'rs-quick-btn') toggleQuick()
       else if (q.dataset.quick === 'close') toggleQuick(false)
-      else { qcat = q.dataset.qcat ?? ''; filterQuick() }
+      else if (q.dataset.fav) toggleFav(q.dataset.fav)
+      else {
+        if (q.dataset.qcat !== undefined) F.cat = q.dataset.qcat
+        if (q.dataset.qroom !== undefined) F.room = q.dataset.qroom
+        if (q.dataset.qpack !== undefined) F.pack = q.dataset.qpack
+        if (q.dataset.qset !== undefined) F.set = q.dataset.qset as typeof F.set
+        filterQuick()
+      }
       return
     }
+    if ((e.target as HTMLElement).closest('[data-models]')) { setModels(!S.models); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tod], [data-mission]')
     if (!t) return
     if (t.dataset.tod) { setTod(t.dataset.tod as TimeOfDay); return }

@@ -17,7 +17,9 @@ import { initExport, openExport } from './app/exporter.ts'
 import { fadeEl, fpsEl, frameEl, previewEl, targetEl, viewEl } from './app/elements.ts'
 import { otherFloors, gizmo, gizmoHelper, grid, helpers, orbit3d, orbitPlan, persp, rebuild, renderer, scene, sun, world } from './app/scene.ts'
 import { grabCurrentView, lookThrough, pilotStep } from './app/cameras.ts'
-import { camById, floorName, select, switchFloor } from './app/store.ts'
+import { camById, commit, floorName, select, switchFloor } from './app/store.ts'
+import { furnitureTypeV2 } from './catalog2.ts'
+import { addRoom } from './housing.ts'
 import { updateOutside, aim, interact, placeAtStairs, stairOf, stairStep, updateAim, updateDoors, walkStep } from './app/walk.ts'
 import { applyLook, fit, resize } from './app/view.ts'
 import { setTool } from './app/input.ts'
@@ -32,7 +34,8 @@ import { initHome, openHome, openBuilding } from './app/home.ts'
 import { initTheme } from './app/theme.ts'
 import { initDrawings } from './app/drawingsUi.ts'
 import { cadActive, cadFrame, initCad } from './app/cadView.ts'
-import { initHousing } from './app/housingUi.ts'
+import { initHousing, quickVisible } from './app/housingUi.ts'
+import { thumbsMade } from './app/thumbs.ts'
 import { sectionOn, sectionCapped } from './app/section.ts'
 import { underlay } from './app/underlay.ts'
 import '../studio/studio.css'
@@ -178,6 +181,12 @@ function camScreen(id: string) {
   }, perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, meshes: (() => { let n = 0; scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ }); return n })() }), setShadow: (on: boolean) => { renderer.shadowMap.enabled = on; sun.castShadow = on; scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m) m.needsUpdate = true }) }, look: () => ({ yaw: S.yaw, pitch: S.pitch, pend: [S.lookDX, S.lookDY] }), screenOf: (fid: string) => { const g = world.getObjectByName(fid); if (!g) return null; const r = renderer.domElement.getBoundingClientRect(); const v = g.getWorldPosition(new THREE.Vector3()).setY(30).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, gizmoAt: (axis: 'X' | 'Z', t: number) => { const o = gizmo.object; if (!o) return null; const c = o.getWorldPosition(new THREE.Vector3()); const u = gizmoPicker().children.find((h) => h.name === axis)?.scale.x ?? 0; const v = c.clone().add(axis === 'X' ? new THREE.Vector3(u * t, 0, 0) : new THREE.Vector3(0, 0, u * t)).project(S.camera); const r = renderer.domElement.getBoundingClientRect(); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, unit: u } }, gizmoAxis: () => gizmo.axis, dbgGizmo: (x: number, y: number) => { const ev = { clientX: x, clientY: y } as PointerEvent; return { local: gizmoHitLocal(ev), ref: pick(ev), beats: bodyBeatsGizmo(ev), axis: gizmo.axis, sel: S.sel } }, screenAt: (x: number, y: number, h = 30) => { const r = renderer.domElement.getBoundingClientRect(); const v = new THREE.Vector3(x, h, y).project(S.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height } }, camPos: () => S.camera.position.toArray().map(Math.round), otherFloorsVisible: () => !!otherFloors?.visible, bounds: () => P.planBounds(S.plan), openHome, openBuilding, buildingId: () => S.buildingId, walkPos: () => ({ x: Math.round(persp.position.x), y: Math.round(persp.position.z), eye: Math.round(persp.position.y), ground: Math.round(S.floorH) }),
   section: () => ({ ...S.section, on: sectionOn(), capped: sectionCapped(), clips: renderer.clippingPlanes.length }), underlay: () => underlay(), pickMode: () => S.pick,
   cad: () => ({ on: S.cad, active: cadActive(), tool: S.tool, typed: S.typed, annos: S.plan.annos ?? [], worldVisible: world.visible }),
+  // 모델: 켜짐 여부, 화면의 모델 메시 수·모델을 입은 가구 수, 그려 둔 미리보기 그림 수, 모아보기에서 보이는 가구
+  // 시험용: 가구를 정한 자리에 바로 놓기 (자동 정렬 없이)
+  put: (type: string, x: number, y: number, rot = 0) => { const t = furnitureTypeV2(type); if (!t) return null; const next = P.addFurniture(S.plan, type, x, y, t); const f = next.furniture[next.furniture.length - 1]; commit(rot ? P.updateFurniture(next, f.id, { rot }) : next); return f.id },
+  // 시험용: 빈 층에 네모 방 하나 (비교 화면 만들기)
+  freshRoom: (w: number, d: number) => { const r = addRoom(P.emptyPlan(), { x: 0, y: 0 }, { x: w, y: d }); commit({ ...r.plan, name: S.plan.name }); return r.added },
+  models: () => { let meshes = 0; const furn = new Set<string>(); world.traverse((o) => { if (o.userData.model && o.visible) { meshes++; const r = o.userData.ref as { id?: string } | undefined; if (r?.id) furn.add(r.id) } }); return { on: S.models, meshes, furniture: [...furn], thumbs: thumbsMade(), visible: quickVisible() } },
   housing: () => { let lamps = 0; world.traverse((o) => { if ((o as THREE.PointLight).isPointLight && (o as THREE.PointLight).intensity > 0) lamps++ }); const h = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight; return { tool: S.tool, roomStart: S.roomStart, typed: S.typed, tod: S.tod, hemi: h.intensity, sun: sun.intensity, lamps, bg: (scene.background as THREE.Color | null)?.getHexString() ?? null } },
   doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
 

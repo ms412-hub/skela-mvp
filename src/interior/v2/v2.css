@@ -202,3 +202,33 @@ html:root[data-ab-theme="dark"] {
 .rs-quickgrid button:hover, .rs-quickbuild button:hover { border-color: var(--accent); }
 .rs-quickgrid button span { font-size: 11px; opacity: 0.65; font-family: var(--mono, monospace); }
 .rs-quickgrid button[hidden] { display: none; }
+/* 가구 모아보기 (그림·거르기·즐겨찾기) */
+.rs-quick { width: min(640px, calc(100vw - 24px)); max-height: min(78vh, 680px); }
+.rs-quickhead .rs-qtip { margin-left: auto; }
+#rs-qcount { font-family: var(--font-num, monospace); opacity: 0.85; }
+.rs-quickcats { align-items: center; }
+.rs-quickcats .rs-qlab { font-size: 11px; color: var(--muted); width: 30px; flex: none; }
+.rs-quickcats button { min-height: 28px; padding: 4px 8px; }
+.rs-quickcats button i { font-style: normal; font-size: 10.5px; opacity: 0.7; font-family: var(--font-num, monospace); }
+.rs-quickgrid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.rs-qcard { position: relative; display: flex; }
+.rs-qcard[hidden] { display: none; }
+.rs-qcard > button[data-add] { width: 100%; align-items: center; text-align: center; padding: 6px 6px 7px; }
+.rs-qcard > button[data-add] b { font-weight: 500; font-size: 12px; line-height: 1.25; word-break: keep-all; }
+.rs-qcard img { width: 64px; height: 64px; display: block; border-radius: 6px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+.rs-qcard img.nothumb { visibility: hidden; }
+.rs-qfav { position: absolute; top: 3px; right: 3px; border: 0; background: transparent; color: var(--muted); opacity: 0.45; font-size: 14px; line-height: 1; padding: 3px 4px; border-radius: 5px; cursor: pointer; }
+.rs-qcard:hover .rs-qfav, .rs-qfav:focus-visible { opacity: 0.9; }
+.rs-qfav[aria-pressed="true"] { color: #e0a526; opacity: 1; }
+.rs-kbadge { font-style: normal; font-size: 9.5px; font-weight: 600; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; opacity: 0.8; margin-left: 2px; }
+.rs-qempty { margin: 6px 0; font-size: 12.5px; color: var(--muted); }
+.rs-qcredit { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+.rs-qcredit a { color: inherit; }
+.rs-catbrowse { width: 100%; justify-content: center; }
+@media (max-width: 600px) {
+  .rs-quick .rs-quickcats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; flex-shrink: 0; }
+  .rs-quick .rs-quickcats button { flex: none; }
+  .rs-quickhead .rs-qtip { display: none; }
+  .rs-quickgrid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+}
+.rs-quick > * { flex-shrink: 0; }

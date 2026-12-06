@@ -21,6 +21,7 @@ import { isFree, snapToWall, walkSolids } from '../placement.ts'
 import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
 import { TIMES, sunOffset } from '../housing.ts'
+import { furnitureTypeV2 } from '../catalog2.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
@@ -45,6 +46,8 @@ new MutationObserver(applyTheme).observe(document.documentElement, { attributes:
 export const sun = addLights(scene)
 export const hemi = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight
 // 해 색·세기·방향과 하늘빛을 시간대에 맞춘다. 저녁·밤에는 천장 조명을 켠다
+// 밤에 켜지는 조명: 펜던트와 Kenney 조명(스탠드·천장등)
+export const isLamp = (type: string) => type === 'pendant' || (furnitureTypeV2(type)?.pack === 'kenney' && furnitureTypeV2(type)?.category === 'lighting')
 export function applyLightTime() {
   const L = TIMES[lightTime()]
   hemi.color.setHex(L.hemiSky); hemi.groundColor.setHex(L.hemiGround); hemi.intensity = L.hemi
@@ -56,11 +59,12 @@ export function applyLightTime() {
   renderer.shadowMap.needsUpdate = true
   if (!L.lamps) return
   for (const [id, g] of furnGroups) {
-    if (S.plan.furniture.find((f) => f.id === id)?.type !== 'pendant' || g.userData.on) continue
+    const f = S.plan.furniture.find((q) => q.id === id)
+    if (!f || !isLamp(f.type) || g.userData.on) continue
     g.userData.on = true
     g.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mat && (m as THREE.Mesh).isMesh) { mat.emissive.setHex(0xffd08a); mat.emissiveIntensity = 0.45 } })
     const light = new THREE.PointLight(0xffd9a0, 1.1, 700, 0)
-    light.position.set(0, 150, 0); g.add(light); g.userData.light = light
+    light.position.set(0, f.type === 'pendant' ? 150 : f.h * 0.8, 0); g.add(light); g.userData.light = light
   }
 }
 
@@ -111,7 +115,7 @@ export function rebuild() {
   // 집 바깥은 한 색: 프로젝트의 바깥벽색(정하지 않았으면 1층 벽 색)으로 모든 층의 바깥 겉면을 칠한다
   const ext = { color: PR.exteriorColor(S.project) }
   if (S.stack) {
-    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, S.models) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const rf = buildRoof(S.project)
     if (rf) world.add(rf)
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
@@ -120,7 +124,7 @@ export function rebuild() {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
     const walkMulti = S.view === 'walk' && (S.project.floors.length > 1 || (S.project.roof?.kind ?? 'none') !== 'none')
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
-    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext)
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, S.models)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     S.furnSolids = walkSolids(S.plan)
@@ -132,7 +136,7 @@ export function rebuild() {
       for (const f of S.project.floors) {
         if (f.id === S.project.currentFloorId) continue
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
-        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, S.models)
       }
       const rf = buildRoof(S.project, base)
       if (rf) otherFloors.add(rf)
