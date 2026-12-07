@@ -9,7 +9,7 @@ import { S } from './state.ts'
 import { setWallOpacity, setWallTransparent } from './sceneBoxes.ts'
 import { EYE, coarse, PILOT_ENABLED } from './config.ts'
 import { applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
-import { crossEl, faceEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
+import { cornerEl, crossEl, faceEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { commitPilot, updateCamHelpers } from './cameras.ts'
 import { leaveImmersive } from './walk.ts'
 import { setTool } from './input.ts'
@@ -94,6 +94,8 @@ export function setView(v: View) {
   padEl.hidden = v !== 'walk' && !(v === 'cam' && PILOT_ENABLED)
   crossEl.hidden = v !== 'walk' || coarse
   fsEl.hidden = v !== 'walk' || coarse
+  // CAD 보기·전체 보기는 평면·3D에서만 뜻이 있다. 걷기·카메라에서는 눌러도 아무 일이 없고, 걷기에선 전체화면 버튼에 가려져서 숨긴다
+  cornerEl.hidden = v === 'walk' || v === 'cam'
   targetEl.hidden = true
   if (v !== 'walk') { leaveImmersive(); faceEl.hidden = true }
   frameEl.hidden = v !== 'cam'
