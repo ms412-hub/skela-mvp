@@ -64,7 +64,7 @@ export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: 
     const mg = modelGroup(t.id, f.color, mat)
     if (!mg) continue
     for (const c of g.children) c.visible = false
-    mg.scale.set(f.w / t.w, f.h / t.h, f.d / t.d)
+    mg.scale.set(((f as { flip?: boolean }).flip ? -1 : 1) * (f.w / t.w), f.h / t.h, f.d / t.d) // 좌우 반전은 x 배율을 음수로
     mg.traverse((o) => { o.userData.ref = g.userData.ref; if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh) })
     mg.userData.modelRoot = true
     g.add(mg)
@@ -74,13 +74,15 @@ export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: 
 
 // 3D 파일용: 가구 하나의 모델을 m 단위로 굳힌 메시들 (크기 배율까지 점에 넣고, 법선은 다시 계산).
 // 원점은 가구 바닥 가운데, 회전 0. mat: 색 → 재질 (같은 색은 같은 재질 이름이 되게)
-export function bakedModelMeshes(f: { type: string; w: number; h: number; d: number; color?: string }, mat: ModelMat): THREE.Mesh[] | null {
+export function bakedModelMeshes(f: { type: string; w: number; h: number; d: number; color?: string; flip?: boolean }, mat: ModelMat): THREE.Mesh[] | null {
   const t = furnitureTypeV2(f.type)
   if (!t?.model) return null
-  const sx = f.w / t.w / 100, sy = f.h / t.h / 100, sz = f.d / t.d / 100
+  const sx = (f.flip ? -1 : 1) * (f.w / t.w / 100), sy = f.h / t.h / 100, sz = f.d / t.d / 100
   return decodeModel(t.id, t.model).map((p) => {
     const pos = new Float32Array(p.position.length)
     for (let i = 0; i < pos.length; i += 3) { pos[i] = p.position[i] * sx; pos[i + 1] = p.position[i + 1] * sy; pos[i + 2] = p.position[i + 2] * sz }
+    // 좌우 반전: 삼각형마다 두 점을 바꿔 감는 방향을 되돌린다 (앞면이 바깥을 보게)
+    if (f.flip) for (let i = 0; i < pos.length; i += 9) for (let k = 0; k < 3; k++) { const a = pos[i + 3 + k]; pos[i + 3 + k] = pos[i + 6 + k]; pos[i + 6 + k] = a }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     geo.computeVertexNormals()

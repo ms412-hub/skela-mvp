@@ -171,3 +171,21 @@ test('3D 파일용 모델: m 단위로 굳힌 모양이 가구 크기(바꾼 크
   }
   assert.equal(bakedModelMeshes({ type: 'bed', w: 100, h: 50, d: 200 }, mat), null, '기본 상자 가구는 모델 없음')
 })
+
+test('좌우 반전 모델(3D 파일): 모양이 x로 거울처럼 바뀌고, 면 방향(법선)도 거울과 같다', async () => {
+  const THREE = await import('three')
+  const { bakedModelMeshes } = await import('../src/interior/v2/app/models.ts')
+  const t = furnitureTypeV2('k_deskCorner')!
+  const mat = (c: string) => Object.assign(new THREE.MeshBasicMaterial(), { name: c })
+  const a = bakedModelMeshes({ type: t.id, w: t.w, h: t.h, d: t.d }, mat)!
+  const b = bakedModelMeshes({ type: t.id, w: t.w, h: t.h, d: t.d, flip: true }, mat)!
+  for (let m = 0; m < a.length; m++) {
+    const pa = a[m].geometry.getAttribute('position'), pb = b[m].geometry.getAttribute('position')
+    const na = a[m].geometry.getAttribute('normal'), nb = b[m].geometry.getAttribute('normal')
+    for (let i = 0; i < pa.count; i += 3) {
+      // 반전한 삼각형은 (0, 2, 1) 순서: 점 0은 같은 자리, 법선은 x만 반대
+      assert.ok(Math.abs(pb.getX(i) + pa.getX(i)) < 1e-6 && Math.abs(pb.getY(i) - pa.getY(i)) < 1e-6 && Math.abs(pb.getX(i + 1) + pa.getX(i + 2)) < 1e-6)
+      assert.ok(Math.abs(nb.getX(i) + na.getX(i)) < 1e-4 && Math.abs(nb.getY(i) - na.getY(i)) < 1e-4 && Math.abs(nb.getZ(i) - na.getZ(i)) < 1e-4, `법선 ${m}:${i}`)
+    }
+  }
+})
