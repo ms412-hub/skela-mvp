@@ -4,6 +4,7 @@ import { CAMERA_ENABLED } from './config.ts'
 import { themeSegHtml } from './theme.ts'
 import { drawingsHtml } from './drawingsHtml.ts'
 import { missionHtml, quickHtml, todHtml } from './housingUi.ts'
+import { scriptHtml } from './scriptUi.ts'
 
 export function layoutHtml(): string {
   return `
@@ -19,6 +20,7 @@ export function layoutHtml(): string {
       <button class="rs-btn" id="rs-redo" title="다시 하기 (Ctrl+Y)">↷</button>
     </div>
     ${quickHtml()}
+    ${scriptHtml()}
     <div class="rs-spacer"></div>
     <div class="rs-group">
       <select id="rs-template" aria-label="이 층을 템플릿으로 바꾸기">

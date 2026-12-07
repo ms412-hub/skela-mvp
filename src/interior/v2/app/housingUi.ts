@@ -89,7 +89,7 @@ export function toggleQuick(open?: boolean) {
   const on = open ?? el.hidden
   el.hidden = !on
   btn.setAttribute('aria-expanded', String(on))
-  if (on) { syncHousing(); filterQuick() }
+  if (on) { syncHousing(); filterQuick(); document.getElementById('rs-script')?.setAttribute('hidden', ''); document.getElementById('rs-script-btn')?.setAttribute('aria-expanded', 'false') }
 }
 export const quickOpen = () => !(document.getElementById('rs-quick')?.hidden ?? true)
 

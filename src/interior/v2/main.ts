@@ -36,6 +36,7 @@ import { initTheme } from './app/theme.ts'
 import { initDrawings } from './app/drawingsUi.ts'
 import { cadActive, cadFrame, initCad } from './app/cadView.ts'
 import { initHousing, quickVisible } from './app/housingUi.ts'
+import { initScript } from './app/scriptUi.ts'
 import { thumbsMade } from './app/thumbs.ts'
 import { sectionOn, sectionCapped } from './app/section.ts'
 import { underlay } from './app/underlay.ts'
@@ -147,6 +148,7 @@ initHome()
 initDrawings()
 initCad()
 initHousing()
+initScript()
 initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView, models: () => S.models })
 initDownloads()
 
