@@ -20,12 +20,13 @@ import { camById, commit, commitProject, findSel, redo, select, switchFloor, und
 import { fit, setView } from './view.ts'
 import { attachGizmo, isLocked, normDeg, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
+import { fname } from './labels.ts'
 import { commitPilotSoon, goToCameraFloor, grabCurrentView, lookThrough, newCamera, pilotZoom, setPreview, shoot } from './cameras.ts'
 import { fpsEl, root, viewEl } from './elements.ts'
 import { faceHouse, interact, keys, mouseLocked, padHeld, placeAtStairs, toggleFullscreen } from './walk.ts'
 import type { RoofKind } from '../roof.ts'
 import { withoutExteriorDoors } from '../house.ts'
-import { findFreeSpot } from '../placement.ts'
+import { alignToNeighbors, findFreeSpot } from '../placement.ts'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -76,6 +77,16 @@ export function act(a: string) {
   if (s.kind === 'furniture') {
     const f = findSel(s) as FurnitureV2
     if (a === 'rot90' && !f.locked) commit(P.updateFurniture(S.plan, f.id, { rot: normDeg(f.rot + 90) }))
+    if (a === 'rot45' && !f.locked) commit(P.updateFurniture(S.plan, f.id, { rot: normDeg(f.rot + 45) }))
+    if (a === 'flip' && !f.locked) commit(P.updateFurniture(S.plan, f.id, { flip: !f.flip } as Partial<FurnitureV2>))
+    if (a === 'align' && !f.locked) {
+      const r = alignToNeighbors(S.plan, f)
+      if (!r) { toast('맞출 만한 가까운 가구·벽이 없거나, 맞추면 겹쳐요.'); return }
+      commit(P.updateFurniture(S.plan, f.id, { x: r.f.x, y: r.f.y, rot: r.f.rot }))
+      const n = r.to.kind === 'furniture' ? S.plan.furniture.find((q) => q.id === r.to.id) as FurnitureV2 | undefined : null
+      toast(n ? `${fname(n)}에 맞춰 방향과 줄을 맞췄어요.` : '가까운 벽 방향에 맞췄어요.')
+    }
+    if (a === 'lock') { commit(P.updateFurniture(S.plan, f.id, { locked: !f.locked } as Partial<FurnitureV2>)); toast(f.locked ? '잠금을 풀었어요.' : '잠갔어요. 옮기기·돌리기·삭제가 막혀요.') }
     if (a === 'dup') {
       const next = P.addFurniture(S.plan, f.type, f.x + 30, f.y + 30, f)
       const id = next.furniture[next.furniture.length - 1].id

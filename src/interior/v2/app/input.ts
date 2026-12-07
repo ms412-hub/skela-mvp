@@ -18,6 +18,7 @@ import { commitPilot, pilotLook, updateCamHelpers } from './cameras.ts'
 import { isFree, snapToWall } from '../placement.ts'
 import { cutAway } from './section.ts'
 import { pickClick, pickHint } from './drawingsUi.ts'
+import { closeFurnMenu, openFurnMenu } from './furnMenu.ts'
 import { annoClick, annoHint, annoMove, cancelDraft, isAnnoTool, pickAnno } from './cadView.ts'
 
 /* ───── 입력 ───── */
@@ -190,7 +191,7 @@ export function renderHint() {
   const ah = annoHint()
   if (ah) { hintEl.textContent = ah; return }
   const hints: Record<'select' | 'wall' | 'door' | 'window', string> = {
-    select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.sel?.kind === 'furniture' ? '고른 가구를 끌면 옮겨져요. 다른 곳을 끌면 화면이 ' + (S.view === 'plan' ? '움직여요.' : '돌아가요.') + ' 바닥 타일·러그는 방 구성 목록에서 골라요.' : S.view === 'plan' ? '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 움직여요.' : '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 끌면 화면이 돌아가요.',
+    select: S.sel?.kind === 'camera' && camById(S.sel.id)?.projection === 'perspective' ? '카메라 고른 상태: 앞의 동그란 점을 끌거나 오른쪽 버튼으로 끌면 그쪽을 바라봐요 · Alt+오른쪽 끌기: 위아래 · Shift+오른쪽 끌기: 옮기기' : S.sel?.kind === 'furniture' ? '고른 가구를 끌면 옮겨져요. 우클릭하면 돌리기·반전·맞추기·복사·삭제 메뉴. 다른 곳을 끌면 화면이 ' + (S.view === 'plan' ? '움직여요.' : '돌아가요.') : S.view === 'plan' ? '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 가구를 우클릭하면 바로 메뉴. 끌면 화면이 움직여요.' : '가구를 클릭해서 고른 뒤 끌어서 옮겨요. 가구를 우클릭하면 바로 메뉴. 끌면 화면이 돌아가요.',
     wall: S.wallStart ? '다음 점을 눌러 벽을 만들어요. 숫자를 치고 Enter면 그 길이로. Esc로 끝내요.' : '바닥을 눌러 벽 시작점을 찍어요.',
     door: '문을 넣을 벽을 눌러요.',
     window: '창문을 넣을 벽을 눌러요.',
@@ -336,11 +337,20 @@ export function initInput() {
     if (S.tool === 'wall' && editable()) { const g = groundPoint(e); const p = g && wallSnap(g); if (p) S.lastG = p; showWallPreview(p, e) }
   })
   
-  viewEl.addEventListener('contextmenu', (e) => { if (S.sel?.kind === 'camera' && (S.view === '3d' || S.view === 'plan')) e.preventDefault() })
+  // 평면·3D에서는 브라우저 우클릭 메뉴 대신 가구 메뉴(오른쪽 끌기는 그대로 화면 이동)
+  viewEl.addEventListener('contextmenu', (e) => { if (S.view === '3d' || S.view === 'plan') e.preventDefault() })
   viewEl.addEventListener('pointerup', (e) => {
     const wasClick = !!S.down && Math.hypot(e.clientX - S.down.x, e.clientY - S.down.y) < 6
     S.down = null; S.look = null
     if (S.view === 'cam') { commitPilot(); return }
+    // 우클릭(끌지 않고 뗌): 가구 위면 고르고 그 자리에 메뉴
+    if (e.button === 2 && !S.camRight) {
+      if (wasClick && e.target === renderer.domElement && editable() && (S.view === '3d' || S.view === 'plan') && S.tool === 'select') {
+        const r = pick(e)
+        if (r?.kind === 'furniture') { if (S.sel?.kind !== 'furniture' || S.sel.id !== r.id) select(r); openFurnMenu(r.id, e.clientX, e.clientY); return }
+      }
+      closeFurnMenu()
+    }
     if (S.camRight) {
       const r = S.camRight, draft = S.camDraft
       S.camRight = null; S.camDraft = null
