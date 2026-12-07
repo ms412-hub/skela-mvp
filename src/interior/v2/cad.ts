@@ -252,12 +252,12 @@ function furnSvg(f: P.Furniture, pal: Pal, hi: boolean) {
   const outline = `<rect x="${f1(-f.w / 2)}" y="${f1(-f.d / 2)}" width="${f1(f.w)}" height="${f1(f.d)}" fill="none" stroke="${col}" stroke-width="${sw}" vector-effect="non-scaling-stroke"${f.type === 'rug' ? ' stroke-dasharray="6 4"' : ''}/>`
   parts.push(outline)
   if (t && f.type !== 'rug') {
-    const sx = f.w / t.w, sz = f.d / t.d
+    const sx = f.w / t.w, sz = f.d / t.d, fx = (f as P.Furniture & { flip?: boolean }).flip ? -1 : 1
     const seen = new Set<string>()
     for (const b of t.boxes) {
       if (b.w <= 8 && b.d <= 8) continue // 다리
       if (b.y + b.h <= 0) continue
-      const w = b.w * sx, d = b.d * sz, x = b.x * sx - w / 2, y = b.z * sz - d / 2
+      const w = b.w * sx, d = b.d * sz, x = fx * b.x * sx - w / 2, y = b.z * sz - d / 2
       if (Math.abs(w - f.w) < 2 && Math.abs(d - f.d) < 2) continue // 바깥 테두리와 같은 상자
       const key = `${Math.round(x)},${Math.round(y)},${Math.round(w)},${Math.round(d)}`
       if (seen.has(key)) continue

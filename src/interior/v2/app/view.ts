@@ -16,6 +16,7 @@ import { setTool } from './input.ts'
 import { renderPanels } from './panels.ts'
 import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
+import { closeFurnMenu } from './furnMenu.ts'
 
 /* ───── 편집 카메라와 보기 ───── */
 export const activeOrbit = () => (S.view === 'plan' ? orbitPlan : orbit3d)
@@ -76,6 +77,7 @@ export function fit() {
 }
 
 export function setView(v: View) {
+  closeFurnMenu()
   if (v === S.view) return
   const wasWalk = S.view === 'walk'
   if (v !== 'cam') { commitPilot(); S.camView = null; S.pilot = null }

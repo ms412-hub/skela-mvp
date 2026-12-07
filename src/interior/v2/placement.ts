@@ -141,3 +141,52 @@ export function furnitureBlocks(solids: WalkSolid[], fromX: number, fromZ: numbe
   const from = insideSolids(solids, fromX, fromZ, margin)
   return to.some((id) => !from.includes(id))
 }
+
+// 주변에 맞추기: 가장 가까운 가구(바닥 깔개 빼고)의 방향에 맞춰 돌리고(가장 덜 도는 쪽),
+// 그 가구 기준으로 옆줄(가운데·같은 쪽 가장자리·나란히 붙이기)과 앞뒤 줄(가운데·앞면·뒷면·앞뒤로 붙이기)을 맞춘다.
+// 움직임이 적은 것부터 해 보고, 다른 가구·벽과 안 겹치는 첫 자리를 쓴다. 가까운 가구가 없으면 가까운 벽 방향으로만 돌린다.
+// 바꿀 것이 없거나 맞출 자리가 없으면 null
+export type AlignResult = { f: Furniture; to: { kind: 'furniture' | 'wall'; id: string } }
+export function alignToNeighbors(plan: Plan, f: Furniture, reach = 250, maxShift = 60): AlignResult | null {
+  const near = (deg: number) => {
+    // 기준 방향 + 90도 배수 중 지금 각도와 가장 가까운 것
+    let best = deg, bd = 1e9
+    for (let k = 0; k < 4; k++) { const a = normDeg(deg + k * 90), d = Math.abs(((a - f.rot + 540) % 360) - 180); if (d < bd) { bd = d; best = a } }
+    return best
+  }
+  const gap = (o: Furniture) => Math.hypot(o.x - f.x, o.y - f.y) - Math.max(o.w, o.d) / 2 - Math.max(f.w, f.d) / 2
+  const others = plan.furniture.filter((o) => o.id !== f.id && !FLOOR_ITEMS.has(o.type) && (o as Furniture & { visible?: boolean }).visible !== false && gap(o) < reach)
+  others.sort((a, b) => gap(a) - gap(b))
+  for (const n of others) {
+    const rot = near(n.rot)
+    const turned = Math.round((rot - n.rot) / 90) % 2 !== 0
+    const hw = (turned ? f.d : f.w) / 2, hd = (turned ? f.w : f.d) / 2
+    const u = [Math.cos(rad(n.rot)), Math.sin(rad(n.rot))], v = [-u[1], u[0]]
+    const px = (f.x - n.x) * u[0] + (f.y - n.y) * u[1], pz = (f.x - n.x) * v[0] + (f.y - n.y) * v[1]
+    const nw = n.w / 2, nd = n.d / 2
+    const opts = (p: number, cands: number[]) => [p, ...cands].filter((c) => Math.abs(c - p) <= maxShift).sort((a, b) => Math.abs(a - p) - Math.abs(b - p))
+    const xs = opts(px, [0, nw - hw, -nw + hw, nw + hw, -nw - hw])
+    const zs = opts(pz, [0, nd - hd, -nd + hd, nd + hd, -nd - hd])
+    const tries: { x: number; z: number; cost: number }[] = []
+    for (const x of xs) for (const z of zs) tries.push({ x, z, cost: Math.abs(x - px) + Math.abs(z - pz) + (x === px ? maxShift + 1 : 0) + (z === pz ? maxShift + 1 : 0) }) // 그대로 두기는 맞출 자리가 다 막혔을 때만
+    tries.sort((a, b) => a.cost - b.cost)
+    for (const t of tries) {
+      const cand = { ...f, rot, x: Math.round(n.x + u[0] * t.x + v[0] * t.z), y: Math.round(n.y + u[1] * t.x + v[1] * t.z) }
+      if (!isFree(plan, cand)) continue
+      if (cand.x === f.x && cand.y === f.y && cand.rot === f.rot) return null
+      return { f: cand, to: { kind: 'furniture', id: n.id } }
+    }
+  }
+  // 가까운 가구가 없으면: 가장 가까운 벽 방향에 맞춰 돌리기만
+  let wb: { w: Wall; d: number } | null = null
+  for (const w of plan.walls) {
+    const len = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y); if (!len) continue
+    const t = Math.max(0, Math.min(len, ((f.x - w.a.x) * (w.b.x - w.a.x) + (f.y - w.a.y) * (w.b.y - w.a.y)) / len))
+    const d = Math.hypot(f.x - (w.a.x + ((w.b.x - w.a.x) * t) / len), f.y - (w.a.y + ((w.b.y - w.a.y) * t) / len))
+    if (d < reach + Math.max(f.w, f.d) / 2 && (!wb || d < wb.d)) wb = { w, d }
+  }
+  if (!wb) return null
+  const cand = { ...f, rot: near((Math.atan2(wb.w.b.y - wb.w.a.y, wb.w.b.x - wb.w.a.x) * 180) / Math.PI) }
+  if (cand.rot === f.rot || !isFree(plan, cand)) return null
+  return { f: cand, to: { kind: 'wall', id: wb.w.id } }
+}

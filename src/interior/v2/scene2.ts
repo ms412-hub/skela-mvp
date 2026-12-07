@@ -4,7 +4,7 @@ import type { Furniture, Plan } from '../Plan.ts'
 import { FIGHT_STEP, floorBox, openingBoxes, wallBoxes, type SceneBox } from '../geometry.ts'
 import { furnitureTypeV2 } from './catalog2.ts'
 
-export type ItemFlags = { visible?: boolean; exportable?: boolean; locked?: boolean }
+export type ItemFlags = { visible?: boolean; exportable?: boolean; locked?: boolean; flip?: boolean } // flip: 좌우 반전 (가구 기준 왼쪽 ↔ 오른쪽)
 export type FurnitureV2 = Furniture & ItemFlags
 export const isVisible = (f: FurnitureV2) => f.visible !== false
 export const isExportable = (f: FurnitureV2) => f.exportable !== false && f.visible !== false
@@ -22,8 +22,9 @@ export function furnitureBoxesV2(f: FurnitureV2, rawSize = false): SceneBox[] {
   if (!t) return []
   const sx = f.w / t.w, sz = f.d / t.d, sh = f.h / t.h
   const r = (f.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r)
+  const fx = f.flip ? -1 : 1
   return t.boxes.map((b, i) => {
-    const lx = b.x * sx, lz = b.z * sz
+    const lx = fx * b.x * sx, lz = b.z * sz
     const g = rawSize ? 0 : i * FIGHT_STEP
     return { kind: 'furniture', id: `${f.id}:${i}`, cx: f.x + c * lx - s * lz, cz: f.y + s * lx + c * lz, cy: (b.y + b.h / 2) * sh, w: b.w * sx + 2 * g, h: b.h * sh + 2 * g, d: b.d * sz + 2 * g, rotDeg: f.rot, color: b.color ?? f.color }
   })

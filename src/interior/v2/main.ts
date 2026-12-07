@@ -25,6 +25,7 @@ import { applyLook, fit, resize } from './app/view.ts'
 import { setTool } from './app/input.ts'
 import { renderPanels } from './app/panels.ts'
 import { initView } from './app/view.ts'
+import { openFurnMenu } from './app/furnMenu.ts'
 import { gizmoPicker, gizmoHitLocal, pick, bodyBeatsGizmo, initInput } from './app/input.ts'
 import { initWalk } from './app/walk.ts'
 import { initCameras } from './app/cameras.ts'
@@ -188,5 +189,7 @@ function camScreen(id: string) {
   freshRoom: (w: number, d: number) => { const r = addRoom(P.emptyPlan(), { x: 0, y: 0 }, { x: w, y: d }); commit({ ...r.plan, name: S.plan.name }); return r.added },
   models: () => { let meshes = 0; const furn = new Set<string>(); world.traverse((o) => { if (o.userData.model && o.visible) { meshes++; const r = o.userData.ref as { id?: string } | undefined; if (r?.id) furn.add(r.id) } }); return { on: S.models, meshes, furniture: [...furn], thumbs: thumbsMade(), visible: quickVisible() } },
   housing: () => { let lamps = 0; world.traverse((o) => { if ((o as THREE.PointLight).isPointLight && (o as THREE.PointLight).intensity > 0) lamps++ }); const h = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight; return { tool: S.tool, roomStart: S.roomStart, typed: S.typed, tod: S.tod, hemi: h.intensity, sun: sun.intensity, lamps, bg: (scene.background as THREE.Color | null)?.getHexString() ?? null } },
+  // 시험용: 지금 카메라, 화면 점의 물체, 가구 우클릭 메뉴 열기
+  get camera() { return S.camera }, pickAt: (x: number, y: number) => pick({ clientX: x, clientY: y } as PointerEvent), openFurnMenu,
   doors: () => S.doorLeaves.map((d) => ({ x: Math.round(d.cx), y: Math.round(d.cz), open: Math.round(d.open * 100) / 100 })) }
 
