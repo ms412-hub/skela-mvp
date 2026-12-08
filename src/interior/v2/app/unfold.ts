@@ -117,7 +117,7 @@ function buildFoldModel(room: RoomRect, shots: Shots) {
 
 export function openUnfold(room: RoomRect) {
   const title = `${S.project.name} ${floorName(S.project.currentFloorId)}`
-  const { el, close } = modal(`<h3>전개도 · 방 펼쳐 보기</h3>
+  const { el, close, onClose } = modal(`<h3>전개도 · 방 펼쳐 보기</h3>
     <p class="rs-note">방 안에서 네 벽을 똑바로 본 그림을 바닥 둘레에 펼쳤어요. 끌어서 돌려 보고, 아래 막대로 접었다 펼쳐요.</p>
     <div class="rs-unfold" id="u-view"><div class="rs-unfold-wait" id="u-wait">벽 찍는 중…</div></div>
     <div class="rs-row rs-unfold-ctl">
@@ -191,8 +191,7 @@ export function openUnfold(room: RoomRect) {
     outEl.replaceChildren(img, dl)
   })
   const done = () => { alive = false; cancelAnimationFrame(raf); if (model) disposeGroup(model.root); ctl.dispose(); r.dispose(); r.forceContextLoss() }
-  el.querySelector('#u-close')?.addEventListener('click', () => { done(); close() })
-  el.addEventListener('click', (e) => { if (e.target === el) done() })
-  el.addEventListener('keydown', (e) => { if (e.key === 'Escape') done() })
+  onClose(done) // Esc·바깥 누르기·닫기 버튼 모두: 3D 그림을 끄고 정리
+  el.querySelector('#u-close')?.addEventListener('click', close)
   ;(window as unknown as { __unfold?: unknown }).__unfold = { get open() { return open }, get ready() { return !!model }, room, setOpen: (v: number) => { goal = v; setOpen(v) }, compose: () => shots && composeUnfold(room, shots, title) }
 }

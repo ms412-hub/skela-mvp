@@ -18,13 +18,27 @@ export function toast(msg: string) {
 }
 
 /* ───── 모달 공통 ───── */
-export function modal(html: string): { el: HTMLElement; close: () => void } {
+// onClose: 창이 어떻게 닫히든(Esc·바깥 누르기·닫기 버튼) 한 번 하는 정리 (3D 그림 끄기 등)
+export function modal(html: string): { el: HTMLElement; close: () => void; onClose: (fn: () => void) => void } {
   const m = document.createElement('div')
   m.className = 'rs-modal'
   m.innerHTML = `<div class="rs-dialog" role="dialog" aria-modal="true">${html}</div>`
   document.body.appendChild(m)
-  const close = () => { m.querySelectorAll<HTMLImageElement>('img[data-blob]').forEach((i) => URL.revokeObjectURL(i.src)); m.remove() }
+  // Esc: 커서가 창 밖(창을 연 버튼 등)에 있어도 닫힌다. 창이 여러 개면 맨 위 창만
+  const onKey = (e: KeyboardEvent) => {
+    if (!m.isConnected) { document.removeEventListener('keydown', onKey, true); return }
+    if (e.key !== 'Escape') return
+    const all = document.querySelectorAll('.rs-modal')
+    if (all[all.length - 1] !== m) return
+    e.preventDefault(); e.stopPropagation(); close()
+  }
+  const cleanups: (() => void)[] = []
+  let closed = false
+  const close = () => { if (closed) return; closed = true; for (const fn of cleanups) { try { fn() } catch { /* 정리 하나가 실패해도 창은 닫는다 */ } } m.querySelectorAll<HTMLImageElement>('img[data-blob]').forEach((i) => URL.revokeObjectURL(i.src)); m.remove(); document.removeEventListener('keydown', onKey, true) }
   m.addEventListener('click', (e) => { if (e.target === m) close() })
-  m.addEventListener('keydown', (e) => { if (e.key === 'Escape') close() })
-  return { el: m, close }
+  document.addEventListener('keydown', onKey, true)
+  // 열면 커서를 창 안으로 (키보드로 바로 쓰고, 화면 읽기 프로그램도 창을 읽게)
+  const dlg = m.querySelector<HTMLElement>('.rs-dialog')
+  if (dlg) { dlg.tabIndex = -1; dlg.focus({ preventScroll: true }) }
+  return { el: m, close, onClose: (fn) => { cleanups.push(fn) } }
 }

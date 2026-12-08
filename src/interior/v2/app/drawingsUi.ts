@@ -147,7 +147,8 @@ export function initDrawings() {
     syncDrawingsUi()
   })
   viewEl.addEventListener('pointermove', pickMove)
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pick) { e.stopImmediatePropagation(); cancelPick() } }, { capture: true })
+  // 방 고르기 중 Esc는 고르기 취소. 단, 창이 열려 있으면 Esc는 창 닫기 먼저
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pick && !document.querySelector('.rs-modal')) { e.stopImmediatePropagation(); cancelPick() } }, { capture: true })
   syncUnderlay()
   syncDrawingsUi()
 }

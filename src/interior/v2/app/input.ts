@@ -347,7 +347,7 @@ export function initInput() {
     if (e.button === 2 && !S.camRight) {
       if (wasClick && e.target === renderer.domElement && editable() && (S.view === '3d' || S.view === 'plan') && S.tool === 'select') {
         const r = pick(e)
-        if (r?.kind === 'furniture') { if (S.sel?.kind !== 'furniture' || S.sel.id !== r.id) select(r); openFurnMenu(r.id, e.clientX, e.clientY); return }
+        if (r?.kind === 'furniture') { if (S.sel?.kind !== 'furniture' || S.sel.id !== r.id) select({ kind: 'furniture', id: r.id }); openFurnMenu(r.id, e.clientX, e.clientY); return }
       }
       closeFurnMenu()
     }
