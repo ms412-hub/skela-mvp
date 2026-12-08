@@ -174,17 +174,40 @@ export const grid = new THREE.GridHelper(4000, 80, 0x7a857f, 0x9aa39e)
 ;(grid.material as THREE.Material).opacity = 0.35
 scene.add(grid)
 
+// 고른 것 표시: 색은 아주 살짝만 물들이고(원래 색이 보이게), 둘레에 얇은 테두리 상자를 그린다
+// 테두리는 매 프레임 고른 물체를 따라가서, 화살표로 끄는 동안에도 붙어 다닌다
+const selTargets: THREE.Object3D[] = []
+class SelBox extends THREE.Box3Helper {
+  override updateMatrixWorld(force?: boolean) {
+    this.box.makeEmpty()
+    for (const t of selTargets) this.box.expandByObject(t)
+    if (!this.box.isEmpty()) this.box.expandByScalar(3)
+    super.updateMatrixWorld(force)
+  }
+}
+const selBox = new SelBox(new THREE.Box3(), 0xffffff)
+selBox.visible = false
+selBox.renderOrder = 999
+;(selBox.material as THREE.LineBasicMaterial).depthTest = false
+;(selBox.material as THREE.LineBasicMaterial).transparent = true
+scene.add(selBox)
 export function applyHighlight() {
   const accent = new THREE.Color(cssVar('--accent'))
+  // 고른 것 표시는 편집 화면(평면·3D)에서만. 걷기·카메라 보기는 실제 모습이라 원래 색으로 (선택 자체는 남겨 둔다)
+  const editing = S.view === 'plan' || S.view === '3d'
+  selTargets.length = 0
   world.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
     const ref = m.userData.ref as Ref | undefined
-    const on = !!S.sel && !!ref && ref.kind === S.sel.kind && ref.id === S.sel.id
+    const on = editing && !!S.sel && !!ref && ref.kind === S.sel.kind && ref.id === S.sel.id
+    if (on) selTargets.push(m)
     const mat = m.material as THREE.MeshStandardMaterial
     mat.emissive = on ? accent : new THREE.Color(0x000000)
-    mat.emissiveIntensity = on ? 0.45 : 0
+    mat.emissiveIntensity = on ? 0.12 : 0
   })
+  ;(selBox.material as THREE.LineBasicMaterial).color.copy(accent)
+  selBox.visible = selTargets.length > 0
 }
 
 export const isLocked = (id: string) => (S.plan.furniture.find((f) => f.id === id) as FurnitureV2 | undefined)?.locked === true
