@@ -116,6 +116,7 @@ export function initHome() {
       if (!t) return
       const id = L.createBuilding(kv, t.build(), t.kind, Date.now())
       openBuilding(id)
+      if (t.id === 'blank') toast('빈 땅이에요. 벽 도구(L)로 벽을 그리거나, 방 도구(M)로 바닥을 두 번 눌러 방을 만들어요.')
       return
     }
     if (d.hdup) { L.duplicateBuilding(kv, d.hdup, Date.now()); render(); toast('복제했어요.'); return }
