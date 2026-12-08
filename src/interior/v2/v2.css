@@ -255,3 +255,4 @@ html:root[data-ab-theme="dark"] {
 .rs-script-help summary { cursor: pointer; font-weight: 600; }
 .rs-script-help pre { margin-top: 6px; }
 .rs-quick.rs-script { width: min(440px, calc(100vw - 24px)); }
+.rs-dialog:focus { outline: none; } /* 열 때 창 안으로 옮긴 커서 테두리는 안 보이게 */
