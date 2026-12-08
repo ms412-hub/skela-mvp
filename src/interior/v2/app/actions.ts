@@ -14,7 +14,8 @@ import { $, toast } from './dom.ts'
 import { saveFile } from './files.ts'
 import { openExport } from './exporter.ts'
 import { openFile } from './fileDialog.ts'
-import { endWall, renderHint, setTool } from './input.ts'
+import { endRoom, endWall, renderHint, roomKey, setTool } from './input.ts'
+import { toggleQuick } from './housingUi.ts'
 import { cancelDraft, draftStart, hasDraft, typedKey } from './cadView.ts'
 import { camById, commit, commitProject, findSel, redo, select, switchFloor, undo } from './store.ts'
 import { fit, setView } from './view.ts'
@@ -243,6 +244,7 @@ export function initActions() {
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.querySelector('.rs-modal, .rs-home:not([hidden])')) return
     const k = e.key.toLowerCase()
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && roomKey(e)) return // 방 도구에서 크기 숫자
     if (!e.ctrlKey && !e.metaKey && !e.altKey && typedKey(e)) return // 그리는 중 숫자로 길이
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return }
     if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redo(); return }
@@ -266,10 +268,12 @@ export function initActions() {
       return
     }
     if (k === ' ' && S.view !== 'plan' && SHUTTER_ENABLED) { e.preventDefault(); shoot(); return }
-    if (k === 'escape') { if (S.wallStart) endWall(); else if (draftStart() || S.typed || hasDraft()) { cancelDraft(); renderHint() } else if (S.tool !== 'select') setTool('select'); else select(null) }
+    if (k === 'escape') { if (S.roomStart) endRoom(); else if (S.wallStart) endWall(); else if (draftStart() || S.typed || hasDraft()) { cancelDraft(); renderHint() } else if (S.tool !== 'select') setTool('select'); else select(null) }
     else if (k === 'delete' || k === 'backspace') { if (S.sel) { e.preventDefault(); act('del') } }
     else if (k === 'v') setTool('select')
     else if (k === 'l') setTool('wall')
+    else if (k === 'm') setTool('room')
+    else if (k === 'q') toggleQuick()
     else if (k === 'o') setTool('door')
     else if (k === 'n') setTool('window')
     else if (k === 'd') setTool('dim')

@@ -1,12 +1,39 @@
 // v2 가구 목록: 기존 23종(catalog.ts, 수정하지 않음) + 계단 1종, 모든 종류에 분류(category)와 팩(pack) 꼬리표
 // 분류와 팩은 "종류"에 붙는 정보라 배치된 가구에는 저장하지 않는다 (목록과 값이 어긋나지 않게).
 import { CATALOG, type BoxSpec, type FurnitureType } from '../catalog.ts'
+import { KENNEY_ITEMS } from './kenney/kenneyData.ts'
+import type { ModelData, Role, Room } from './kenney/types.ts'
 
 export type Category = 'furniture' | 'appliance' | 'lighting' | 'decor' | 'architecture'
-export type Pack = 'core_free'
-export type FurnitureTypeV2 = FurnitureType & { category: Category; pack: Pack }
+// 팩: core_free = 우리가 상자로 만든 기본 가구, kenney = Kenney Furniture Kit(CC0) 모델. 둘 다 무료
+export type Pack = 'core_free' | 'kenney'
+export type { Room } from './kenney/types.ts'
+// rooms: 어느 공간에 쓰는지(모아보기 필터), tags: 찾기 말, model: 3D 화면에 그리는 모델(없으면 상자로 그린다)
+export type FurnitureTypeV2 = FurnitureType & { category: Category; pack: Pack; rooms: Room[]; tags?: string; model?: ModelData; role?: Role; seat?: number; src?: string }
 
 export const CATEGORY_NAME: Record<Category, string> = { furniture: '가구', appliance: '가전', lighting: '조명', decor: '장식', architecture: '건축' }
+export const ROOM_NAME: Record<Room, string> = { bedroom: '침실', living: '거실', kitchen: '주방·식당', bath: '욕실', study: '서재', laundry: '세탁실', dress: '드레스룸', entry: '현관', etc: '기타' }
+export const ROOM_ORDER: Room[] = ['bedroom', 'living', 'kitchen', 'bath', 'study', 'laundry', 'dress', 'entry', 'etc']
+export const PACK_NAME: Record<Pack, string> = { core_free: '기본 (상자)', kenney: 'Kenney (CC0)' }
+
+// 기본 가구의 공간
+const ROOMS: Record<string, Room[]> = {
+  bed: ['bedroom'], sofa: ['living'], dining: ['kitchen'], chair: ['kitchen', 'study'], desk: ['study'], wardrobe: ['bedroom', 'dress'],
+  bookshelf: ['study', 'living'], table: ['living'], counter: ['kitchen'], upper: ['kitchen'], island: ['kitchen'], stool: ['kitchen'],
+  toilet: ['bath'], basin: ['bath'], bathtub: ['bath'], fridge: ['kitchen'], tv: ['living'], tallcab: ['kitchen'],
+  pendant: ['living', 'kitchen', 'bedroom'], rug: ['living', 'bedroom'], plant: ['living'],
+  tile: ['etc'], floortile: ['etc'], stairs: ['etc'], stairsdown: ['etc'],
+  washer: ['laundry'], dryer: ['laundry'], rack: ['dress'], vanity: ['dress', 'bedroom'], dresser: ['dress'], ottoman: ['dress', 'living'], mirror: ['dress', 'entry'],
+}
+// 기본 가구의 찾기 말 (영어 이름도 같이)
+const TAGS: Record<string, string> = {
+  bed: 'bed 침대', sofa: 'sofa 소파', dining: 'dining table 식탁 테이블', chair: 'chair 의자', desk: 'desk 책상', wardrobe: 'wardrobe 옷장 붙박이',
+  bookshelf: 'shelf 책장 선반', table: 'table 탁자 좌탁', counter: 'counter 조리대 싱크대', upper: 'upper 상부장 찬장', island: 'island 아일랜드',
+  stool: 'stool 스툴 바', toilet: 'toilet 변기', basin: 'sink 세면대', bathtub: 'bathtub 욕조', fridge: 'fridge 냉장고', tv: 'tv 티비 텔레비전',
+  tallcab: 'tall cabinet 키큰장', pendant: 'lamp 조명 펜던트', rug: 'rug 러그 카펫', plant: 'plant 화분 식물', tile: 'tile 타일 벽', floortile: 'floor tile 바닥 타일',
+  stairs: 'stairs 계단', stairsdown: 'stairs 계단 지하', washer: 'washer 세탁기', dryer: 'dryer 건조기', rack: 'rack 행거 옷걸이', vanity: 'vanity 화장대',
+  dresser: 'dresser 서랍장', ottoman: 'ottoman 벤치 스툴', mirror: 'mirror 거울',
+}
 
 const CATEGORY: Record<string, Category> = {
   bed: 'furniture', sofa: 'furniture', dining: 'furniture', chair: 'furniture', desk: 'furniture', wardrobe: 'furniture',
@@ -91,6 +118,22 @@ const laundry = (id: string, name: string, body: string, glass: string): Furnitu
 ] })
 export const LAUNDRY: FurnitureType[] = [laundry('washer', '세탁기', '#f4f5f6', '#3c4a55'), laundry('dryer', '건조기', '#eceef0', '#55606a')]
 
-export const CATALOG_V2: FurnitureTypeV2[] = [...CATALOG, STAIRS, STAIRS_DOWN, ...DRESSING, ...LAUNDRY].map((t) => ({ ...t, category: CATEGORY[t.id] ?? 'furniture', pack: 'core_free' as const }))
-export const MAX_TYPES = 100
-export const furnitureTypeV2 = (id: string) => CATALOG_V2.find((t) => t.id === id)
+const CORE: FurnitureTypeV2[] = [...CATALOG, STAIRS, STAIRS_DOWN, ...DRESSING, ...LAUNDRY].map((t) => ({ ...t, category: CATEGORY[t.id] ?? 'furniture', pack: 'core_free' as const, rooms: ROOMS[t.id] ?? ['etc'], tags: TAGS[t.id] ?? '' }))
+const KENNEY: FurnitureTypeV2[] = KENNEY_ITEMS.map((k) => ({ id: k.id, name: k.name, w: k.w, d: k.d, h: k.h, color: k.color, boxes: k.boxes, category: k.category, pack: 'kenney' as const, rooms: k.rooms, tags: `${k.tags} ${k.src}`, model: k.model, role: k.role, seat: k.seat, src: k.src }))
+export const CATALOG_V2: FurnitureTypeV2[] = [...CORE, ...KENNEY]
+export const MAX_TYPES = 200
+const BY_ID = new Map(CATALOG_V2.map((t) => [t.id, t]))
+export const furnitureTypeV2 = (id: string) => BY_ID.get(id)
+// 역할로 묶은 Kenney 가구 (벽에 붙는 것, 의자, 탁자, 바닥 깔개)
+export const kenneyWithRole = (r: Role) => KENNEY.filter((t) => t.role === r).map((t) => t.id)
+
+// 찾기: 띄어쓰기로 나눈 말이 모두 맞아야 한다 (대소문자 무시).
+//  - 이름·찾기 말·영어 이름은 일부만 맞아도 된다 ("침대" → "더블 침대")
+//  - 분류·공간 이름은 낱말이 통째로 같을 때만 ("조명", "주방"은 되고, "장"이 "장식"에 걸리지는 않는다)
+const HAY = new Map(CATALOG_V2.map((t) => [t.id, `${t.name} ${t.tags ?? ''} ${t.id}`.toLowerCase()]))
+const WORDS = new Map(CATALOG_V2.map((t) => [t.id, new Set([CATEGORY_NAME[t.category], ...t.rooms.flatMap((r) => ROOM_NAME[r].split('·'))])]))
+export function matchType(t: FurnitureTypeV2, q: string): boolean {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+  const hay = HAY.get(t.id) ?? '', set = WORDS.get(t.id)
+  return words.every((w) => hay.includes(w) || !!set?.has(w))
+}

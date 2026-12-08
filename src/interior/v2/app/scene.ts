@@ -20,6 +20,8 @@ import { buildRoof } from './roofMesh.ts'
 import { isFree, snapToWall, walkSolids } from '../placement.ts'
 import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
+import { TIMES, sunOffset } from '../housing.ts'
+import { furnitureTypeV2 } from '../catalog2.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
@@ -30,16 +32,41 @@ viewEl.prepend(renderer.domElement)
 export const scene = new THREE.Scene()
 // 걷기에서는 하늘색 배경과 먼 곳 안개(지평선)로 바깥에서도 위아래·방향을 알 수 있게 한다. 편집 보기는 화면 테마색
 export const SKY = 0xbcd3e6
+// 시간대 조명: 평면은 늘 낮. 3D는 낮이 아니면 하늘색 바탕
+const lightTime = () => (S.view === 'plan' ? 'day' : S.tod)
 export function applyTheme() {
-  const walk = S.view === 'walk'
-  scene.background = new THREE.Color(walk ? SKY : cssVar('--viewport'))
-  scene.fog = walk ? new THREE.Fog(SKY, 2500, 9000) : null
+  const walk = S.view === 'walk', sky = TIMES[lightTime()].sky
+  scene.background = new THREE.Color(walk || (S.view !== 'plan' && S.tod !== 'day') ? sky : cssVar('--viewport'))
+  scene.fog = walk ? new THREE.Fog(sky, 2500, 9000) : null
 }
 applyTheme()
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme)
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ab-theme'] })
 
 export const sun = addLights(scene)
+export const hemi = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight
+// 해 색·세기·방향과 하늘빛을 시간대에 맞춘다. 저녁·밤에는 천장 조명을 켠다
+// 밤에 켜지는 조명: 펜던트와 Kenney 조명(스탠드·천장등)
+export const isLamp = (type: string) => type === 'pendant' || (furnitureTypeV2(type)?.pack === 'kenney' && furnitureTypeV2(type)?.category === 'lighting')
+export function applyLightTime() {
+  const L = TIMES[lightTime()]
+  hemi.color.setHex(L.hemiSky); hemi.groundColor.setHex(L.hemiGround); hemi.intensity = L.hemi
+  sun.color.setHex(L.sunColor); sun.intensity = L.sun
+  const size = sun.shadow.camera.right / 0.8, o = sunOffset(lightTime(), size), t = sun.target.position
+  sun.position.set(t.x + o.x, t.y + o.y, t.z + o.z)
+  sun.shadow.camera.far = Math.max(sun.shadow.camera.far, size * 4)
+  sun.shadow.camera.updateProjectionMatrix()
+  renderer.shadowMap.needsUpdate = true
+  if (!L.lamps) return
+  for (const [id, g] of furnGroups) {
+    const f = S.plan.furniture.find((q) => q.id === id)
+    if (!f || !isLamp(f.type) || g.userData.on) continue
+    g.userData.on = true
+    g.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mat && (m as THREE.Mesh).isMesh) { mat.emissive.setHex(0xffd08a); mat.emissiveIntensity = 0.45 } })
+    const light = new THREE.PointLight(0xffd9a0, 1.1, 700, 0)
+    light.position.set(0, f.type === 'pendant' ? 150 : f.h * 0.8, 0); g.add(light); g.userData.light = light
+  }
+}
 
 export const persp = new THREE.PerspectiveCamera(50, 1, 10, 30000)
 export const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -10000, 10000)
@@ -88,7 +115,7 @@ export function rebuild() {
   // 집 바깥은 한 색: 프로젝트의 바깥벽색(정하지 않았으면 1층 벽 색)으로 모든 층의 바깥 겉면을 칠한다
   const ext = { color: PR.exteriorColor(S.project) }
   if (S.stack) {
-    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, S.models) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const rf = buildRoof(S.project)
     if (rf) world.add(rf)
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
@@ -97,7 +124,7 @@ export function rebuild() {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
     const walkMulti = S.view === 'walk' && (S.project.floors.length > 1 || (S.project.roof?.kind ?? 'none') !== 'none')
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
-    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext)
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, S.models)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     S.furnSolids = walkSolids(S.plan)
@@ -109,7 +136,7 @@ export function rebuild() {
       for (const f of S.project.floors) {
         if (f.id === S.project.currentFloorId) continue
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
-        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, S.models)
       }
       const rf = buildRoof(S.project, base)
       if (rf) otherFloors.add(rf)
@@ -126,6 +153,7 @@ export function rebuild() {
   const b = P.planBounds(S.plan)
   grid.position.set((b.x0 + b.x1) / 2, -2.5, (b.y0 + b.y1) / 2)
   if (S.view === 'walk') setWallBlend(false)
+  applyLightTime()
   applyHighlight()
   attachGizmo()
   updateCamHelpers()

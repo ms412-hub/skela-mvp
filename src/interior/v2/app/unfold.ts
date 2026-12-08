@@ -22,7 +22,7 @@ type Shots = { floor: HTMLCanvasElement } & Record<WallSide, HTMLCanvasElement>
 export async function shootRoom(room: RoomRect, format: OutFormat, onProgress?: (r: number) => void): Promise<Shots> {
   const plan = S.plan
   const boxes = buildBoxesV2(plan, { forExport: true })
-  const made = makeExportScene({ format, transparent: false, flat: true }, room, 0, (g, matFor) => addBoxes(g, plan, boxes, 0, false, matFor, { color: PR.exteriorColor(S.project) }).meshes)
+  const made = makeExportScene({ format, transparent: false, flat: true }, room, 0, (g, matFor) => addBoxes(g, plan, boxes, 0, false, matFor, { color: PR.exteriorColor(S.project) }, S.models).meshes)
   const views = [['floor', roomFloorView(room)] as const, ...WALL_SIDES.map((s) => [s, wallElevationView(room, s)] as const)]
   const out = {} as Shots
   try {

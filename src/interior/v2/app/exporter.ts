@@ -19,6 +19,7 @@ import { check, esc, modal, opt } from './dom.ts'
 import { FORMAT_NAME, fname } from './labels.ts'
 import { addLights, aimSun, disposeGroup, threeCam } from './threeUtil.ts'
 import { addBoxes } from './sceneBoxes.ts'
+import { bakedModelMeshes } from './models.ts'
 import { dlLink, kb, toBlob, zipBlob } from './files.ts'
 import type { Sel } from './types.ts'
 
@@ -30,6 +31,7 @@ export type ExportCtx = {
   camById: (id: string) => VCamera | undefined
   floorName: (id: string) => string
   grabCurrentView: (c: VCamera) => void
+  models: () => boolean // 화면에서 '모델로 보기'가 켜져 있으면 내보내기도 모델로
 }
 let ctx: ExportCtx
 export function initExport(c: ExportCtx) { ctx = c }
@@ -54,7 +56,7 @@ function buildExportScene(c: VCamera, o: ImgOpts) {
   const fl = ctx.project().floors.find((f) => f.id === c.floorId) ?? PR.currentFloor(ctx.project())
   const hide = c.cutaway === 'auto' ? cutawayWalls(fl.plan, { x: c.pos.x, y: c.pos.y }) : new Set<string>()
   const boxes = buildBoxesV2(fl.plan, o.onlyFurniture ? { onlyFurniture: o.onlyFurniture } : { forExport: true, hideWalls: hide })
-  const made = makeExportScene(o, P.planBounds(fl.plan), 0, (g, matFor) => addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: PR.exteriorColor(ctx.project()) }).meshes)
+  const made = makeExportScene(o, P.planBounds(fl.plan), 0, (g, matFor) => addBoxes(g, fl.plan, boxes, 0, false, matFor, { color: PR.exteriorColor(ctx.project()) }, ctx.models()).meshes)
   return { ...made, floor: fl }
 }
 
@@ -175,7 +177,8 @@ export async function renderSprite(fid: string, format: OutFormat): Promise<HTML
 }
 
 // 3D 에셋: m 단위, Y가 위. scope: 프로젝트 전체 / 이 층 / 고른 가구(바닥 가운데 원점, 회전 0)
-export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean): { root: THREE.Group; count: number; size: THREE.Vector3 } | null {
+// 모델이 있는 가구(모델로 보기 켬)는 상자 대신 모델 메시를 넣는다. count: 상자 수, models: 모델로 넣은 가구 수
+export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean): { root: THREE.Group; count: number; models: number; size: THREE.Vector3 } | null {
   const rootG = new THREE.Group()
   rootG.name = ascii ? asciiName(ctx.project().name) || 'skela' : ctx.project().name
   const mats = new Map<string, THREE.MeshStandardMaterial>()
@@ -186,7 +189,24 @@ export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean):
     if (!m) { m = new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.75, transparent: op < 1, opacity: op }); m.name = `m_${b.color.replace('#', '')}${op < 1 ? '_glass' : ''}`; mats.set(key, m) }
     return m
   }
-  let count = 0
+  let count = 0, models = 0
+  const useModels = ctx.models()
+  const modelMat = (color: string) => matFor({ kind: 'furniture', id: 'model', color, cx: 0, cy: 0, cz: 0, w: 1, h: 1, d: 1, rotDeg: 0 })
+  // 모델 메시를 묶음에 넣는다. 이름: 묶음 이름 + 번호
+  const addModel = (parent: THREE.Group, f: FurnitureV2, at: THREE.Vector3, rotDeg: number, floorTo0 = false): boolean => {
+    const ms = useModels ? bakedModelMeshes(f, modelMat) : null
+    if (!ms) return false
+    let dy = 0
+    if (floorTo0) { const bb = new THREE.Box3(); for (const m of ms) { m.geometry.computeBoundingBox(); bb.union(m.geometry.boundingBox!) }; dy = -bb.min.y }
+    ms.forEach((m, i) => {
+      m.position.set(at.x, at.y + dy, at.z)
+      m.rotation.y = -THREE.MathUtils.degToRad(rotDeg)
+      m.name = ascii ? asciiName(`${f.id}_${f.type}_model${i + 1}`) : `${f.id}:model${i + 1}`
+      parent.add(m)
+    })
+    models++
+    return true
+  }
   const addMesh = (parent: THREE.Object3D, b: SceneBox, dx = 0, dy = 0, dz = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w / 100, b.h / 100, b.d / 100), matFor(b))
     mesh.position.set((b.cx + dx) / 100, (b.cy + dy) / 100, (b.cz + dz) / 100)
@@ -204,7 +224,7 @@ export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean):
     const minY = Math.min(...raw.map((b) => b.cy - b.h / 2)) // 원래 크기 기준 바닥
     const g = new THREE.Group()
     g.name = ascii ? asciiName(`${f.id}_${f.type}`) : `${fname(f)} (${f.id})`
-    for (const b of furnitureBoxesV2(at0)) addMesh(g, b, 0, -minY, 0)
+    if (!addModel(g, at0, new THREE.Vector3(), 0, true)) for (const b of furnitureBoxesV2(at0)) addMesh(g, b, 0, -minY, 0)
     rootG.add(g)
   } else {
     const floors = scope === 'project' ? ctx.project().floors : [PR.currentFloor(ctx.project())]
@@ -219,8 +239,11 @@ export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean):
           const f = fl.plan.furniture.find((q) => q.id === fid) as FurnitureV2
           const pg = part('furniture', '가구')
           let ig = pg.getObjectByName(ascii ? asciiName(`${fid}_${f.type}`) : `${fname(f)} (${fid})`) as THREE.Group | undefined
-          if (!ig) { ig = new THREE.Group(); ig.name = ascii ? asciiName(`${fid}_${f.type}`) : `${fname(f)} (${fid})`; pg.add(ig) }
-          addMesh(ig, b, 0, elev, 0)
+          if (!ig) {
+            ig = new THREE.Group(); ig.name = ascii ? asciiName(`${fid}_${f.type}`) : `${fname(f)} (${fid})`; pg.add(ig)
+            if (addModel(ig, f, new THREE.Vector3(f.x / 100, elev / 100, f.y / 100), f.rot)) ig.userData.model = true
+          }
+          if (!ig.userData.model) addMesh(ig, b, 0, elev, 0)
         } else addMesh(part(b.kind === 'wall' ? 'walls' : b.kind === 'floor' ? 'floor' : 'openings', b.kind === 'wall' ? '벽' : b.kind === 'floor' ? '바닥' : '문·창문'), b, 0, elev, 0)
       }
       Object.values(parts).forEach((p) => fg.add(p))
@@ -228,7 +251,7 @@ export function buildAsset(scope: 'project' | 'floor' | 'item', ascii: boolean):
     }
   }
   const size = new THREE.Box3().setFromObject(rootG).getSize(new THREE.Vector3())
-  return { root: rootG, count, size }
+  return { root: rootG, count, models, size }
 }
 
 export type ExportTab = 'image' | 'sprite' | '3d' | 'drawing'
@@ -358,7 +381,7 @@ export function openExport(tab: ExportTab, camId?: string) {
         }
         setProg(1)
         const info = document.createElement('p'); info.className = 'rs-note'
-        info.textContent = `상자 ${asset.count}개 · 크기 ${asset.size.x.toFixed(2)} × ${asset.size.y.toFixed(2)} × ${asset.size.z.toFixed(2)} m (가로 × 높이 × 세로)`
+        info.textContent = `${asset.models ? `모델 가구 ${asset.models}개 · ` : ''}상자 ${asset.count}개 · 크기 ${asset.size.x.toFixed(2)} × ${asset.size.y.toFixed(2)} × ${asset.size.z.toFixed(2)} m (가로 × 높이 × 세로)`
         out.replaceChildren(info, dl)
         disposeGroup(asset.root)
       }))

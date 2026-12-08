@@ -3,6 +3,8 @@ import { TEMPLATES } from '../../templates.ts'
 import { CAMERA_ENABLED } from './config.ts'
 import { themeSegHtml } from './theme.ts'
 import { drawingsHtml } from './drawingsHtml.ts'
+import { missionHtml, quickHtml, todHtml } from './housingUi.ts'
+import { scriptHtml } from './scriptUi.ts'
 
 export function layoutHtml(): string {
   return `
@@ -17,6 +19,8 @@ export function layoutHtml(): string {
       <button class="rs-btn" id="rs-undo" title="되돌리기 (Ctrl+Z)">↶ 되돌리기</button>
       <button class="rs-btn" id="rs-redo" title="다시 하기 (Ctrl+Y)">↷</button>
     </div>
+    ${quickHtml()}
+    ${scriptHtml()}
     <div class="rs-spacer"></div>
     <div class="rs-group">
       <select id="rs-template" aria-label="이 층을 템플릿으로 바꾸기">
@@ -29,6 +33,7 @@ export function layoutHtml(): string {
     ${themeSegHtml()}
   </header>
   <aside class="rs-left">
+    ${missionHtml()}
     <section class="rs-sec"><h2>층</h2><ul class="rs-tree rs-floorlist" id="rs-floorlist"></ul></section>
     ${CAMERA_ENABLED ? '<section class="rs-sec"><h2>카메라</h2><p class="rs-note">카메라는 <b>이미지로 내보낼 시점</b>이에요. 만들면 3D·평면 화면에 카메라 모양이 보여요.</p><div class="rs-row"><button class="rs-btn primary" id="rs-cammgr">카메라 위치 확인 · 관리</button></div><label class="rs-check"><input type="checkbox" id="rs-camicons" checked> 화면에 카메라 모양 표시</label><label class="rs-check"><input type="checkbox" id="rs-previewon" checked> 미리보기 창 표시 (카메라를 고르면 뜸)</label><div class="rs-cams"><div class="rs-presets" id="rs-presets"></div><ul class="rs-tree" id="rs-camlist"></ul></div></section>' : ''}
     ${drawingsHtml()}
@@ -40,6 +45,7 @@ export function layoutHtml(): string {
     <div class="rs-tools" id="rs-tools">
       <button data-tool="select">선택 · 이동 <kbd>V</kbd></button>
       <button data-tool="wall">벽 그리기 <kbd>L</kbd></button>
+      <button data-tool="room" title="바닥을 두 번 눌러 네모 방 (벽 4개). 붙은 벽은 같이 써요">방 만들기 <kbd>M</kbd></button>
       <button data-tool="door">문 넣기 <kbd>O</kbd></button>
       <button data-tool="window">창문 넣기 <kbd>N</kbd></button>
       <hr />
@@ -54,6 +60,7 @@ export function layoutHtml(): string {
       <button data-tool="text" title="누른 자리에 글씨">글씨 <kbd>T</kbd></button>
       <button data-tool="line" title="점을 이어 선 긋기 (Esc로 끝)">선 <kbd>K</kbd></button>
     </div>
+    ${todHtml()}
     <div class="rs-pad" id="rs-pad" hidden>
       <button class="up" data-move="f" aria-label="앞으로">▲</button>
       <button class="lt" data-move="l" aria-label="왼쪽">◀</button>

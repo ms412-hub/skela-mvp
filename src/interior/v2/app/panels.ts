@@ -1,7 +1,7 @@
 // 왼쪽·오른쪽 패널 그리기
 import type { Anno, Opening, Wall } from '../../Plan.ts'
 import * as P from '../../Plan.ts'
-import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, type Category } from '../catalog2.ts'
+import { CATALOG_V2, CATEGORY_NAME, furnitureTypeV2, matchType, type Category } from '../catalog2.ts'
 import { isVisible, type FurnitureV2 } from '../scene2.ts'
 import { ASPECTS, PRESETS, PRESET_ORDER, type OutFormat, type SizeName, type VCamera } from '../camera.ts'
 import * as PR from '../project.ts'
@@ -15,6 +15,7 @@ import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
 import { annoLabel, syncCad } from './cadView.ts'
+import { syncHousing } from './housingUi.ts'
 
 /* ───── 패널 ───── */
 export const wallNo = (id: string) => S.plan.walls.findIndex((w) => w.id === id) + 1
@@ -171,6 +172,7 @@ export function renderPanels() {
   renderHint()
   syncDrawingsUi()
   syncCad()
+  syncHousing()
 }
 
 // 이벤트 연결 같은 시작 작업: main.ts가 원래 순서대로 부른다
@@ -180,12 +182,13 @@ export function initPanels() {
     const cats: Category[] = ['furniture', 'appliance', 'lighting', 'decor', 'architecture']
     // 분류마다 접고 펼 수 있다. 접은 상태는 이 브라우저에 기억한다. 위의 찾기 칸으로 이름을 걸러 볼 수 있다
     const closed = loadClosedCats()
-    $('rs-cat').innerHTML = `<input type="search" id="rs-catq" class="rs-catq" placeholder="가구 찾기 (예: 침대)" aria-label="가구 찾기" />` +
+    $('rs-cat').innerHTML = `<input type="search" id="rs-catq" class="rs-catq" placeholder="가구 찾기 (예: 침대, sofa)" aria-label="가구 찾기" />` +
+      `<button type="button" class="rs-btn rs-catbrowse" data-quickopen="1" title="그림으로 보며 고르기 (Q)">🖼 그림으로 모아보기 · ${CATALOG_V2.length}개</button>` +
       `<div class="rs-catall"><button type="button" data-catall="open">모두 펴기</button><button type="button" data-catall="close">모두 접기</button></div>` +
       cats.map((c) => {
         const items = CATALOG_V2.filter((t) => t.category === c)
         return `<details class="rs-catgrp" data-cat="${c}" ${closed.includes(c) ? '' : 'open'}><summary>${CATEGORY_NAME[c]} <span class="n">${items.length}</span></summary><div class="rs-catgrid">` +
-          items.map((t) => `<button data-add="${t.id}" data-name="${t.name}" title="${t.name} 넣기"><b>${t.name}</b><span>${t.w}×${t.d}</span></button>`).join('') + '</div></details>'
+          items.map((t) => `<button data-add="${t.id}" data-name="${t.name}" title="${t.name} 넣기${t.pack === 'kenney' ? ' · Kenney (CC0)' : ''}"><b>${t.name}</b><span>${t.w}×${t.d}${t.pack === 'kenney' ? ' <em class="rs-kbadge">K</em>' : ''}</span></button>`).join('') + '</div></details>'
       }).join('')
     const catEl = $('rs-cat')
     catEl.addEventListener('toggle', () => saveClosedCats([...catEl.querySelectorAll<HTMLDetailsElement>('details[data-cat]')].filter((d) => !d.open).map((d) => d.dataset.cat as string)), true)
@@ -198,7 +201,7 @@ export function initPanels() {
       const q = (e.target as HTMLInputElement).value.trim()
       catEl.querySelectorAll<HTMLDetailsElement>('details[data-cat]').forEach((d) => {
         let any = false
-        d.querySelectorAll<HTMLElement>('[data-add]').forEach((b) => { const hit = !q || (b.dataset.name ?? '').includes(q); b.hidden = !hit; any ||= hit })
+        d.querySelectorAll<HTMLElement>('[data-add]').forEach((b) => { const t = furnitureTypeV2(b.dataset.add ?? ''); const hit = !q || (!!t && matchType(t, q)); b.hidden = !hit; any ||= hit })
         d.hidden = !any
         if (q && any) d.open = true // 찾는 동안은 맞는 분류를 펼친다
       })

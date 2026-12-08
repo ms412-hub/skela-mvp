@@ -46,7 +46,7 @@ export function buildingScene(p: PR.Project, format: OutFormat, transparent: boo
     const meshes: THREE.Mesh[] = []
     for (const f of p.floors) {
       const pl = wallsToFloorGap(f.plan, p.floorGap)
-      meshes.push(...addBoxes(g, pl, buildBoxesV2(pl, { forExport: true }), PR.floorElevation(p, f.id), false, matFor, { color: PR.exteriorColor(p) }).meshes)
+      meshes.push(...addBoxes(g, pl, buildBoxesV2(pl, { forExport: true }), PR.floorElevation(p, f.id), false, matFor, { color: PR.exteriorColor(p) }, S.models).meshes)
     }
     const rf = buildRoof(p)
     if (rf) {

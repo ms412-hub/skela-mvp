@@ -8,7 +8,7 @@ import type { View } from './types.ts'
 import { S } from './state.ts'
 import { setWallOpacity, setWallTransparent } from './sceneBoxes.ts'
 import { EYE, coarse, PILOT_ENABLED } from './config.ts'
-import { applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
+import { applyLightTime, applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
 import { cornerEl, crossEl, faceEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { commitPilot, updateCamHelpers } from './cameras.ts'
 import { leaveImmersive } from './walk.ts'
@@ -83,6 +83,7 @@ export function setView(v: View) {
   if (v !== 'cam') { commitPilot(); S.camView = null; S.pilot = null }
   S.view = v
   applyTheme()
+  applyLightTime()
   orbit3d.enabled = v === '3d'
   orbitPlan.enabled = v === 'plan'
   S.camera = v === 'plan' ? ortho : persp

@@ -133,6 +133,7 @@ function onePlan(templateId: string, name: string): PR.Project {
 }
 
 export const BUILDING_TEMPLATES: BuildingTemplate[] = [
+  { id: 'blank', kind: 'house', name: '빈 땅에서 시작', desc: '아무것도 없어요 · 벽·방을 처음부터 직접 그려요', build: () => PR.newProject({ ...P.emptyPlan(), name: '1F' }, '새 건물') },
   { id: 'apt-sample', kind: 'apartment', name: '아파트 예시 (4층)', desc: '복도형 64평 · 층마다 다른 쓰임새 · 카메라 3대', build: sampleProject },
   { id: 'apt-three', kind: 'apartment', name: '쓰리룸 아파트 (한 층)', desc: '12 × 9 m · 방 3, 거실, 주방', build: () => onePlan('apartment', '쓰리룸 아파트') },
   { id: 'house-1', kind: 'house', name: '단독주택 (1층)', desc: '12 × 9 m · 거실·주방, 침실 2, 욕실 · 박공지붕', build: house1 },

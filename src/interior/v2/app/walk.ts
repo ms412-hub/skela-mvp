@@ -3,14 +3,14 @@ import * as THREE from 'three'
 import type { Plan } from '../../Plan.ts'
 import * as P from '../../Plan.ts'
 import { walkStart } from '../../unityExport.ts'
-import { furnitureTypeV2 } from '../catalog2.ts'
+import { CATALOG_V2, furnitureTypeV2 } from '../catalog2.ts'
 import { arrivalYaw } from '../arrival.ts'
 import type { Ref } from './types.ts'
 import { S } from './state.ts'
 import { EYE, OUT_LIMIT, WALK_SPEED, coarse } from './config.ts'
 import { toast } from './dom.ts'
 import { applyLook, blocked } from './view.ts'
-import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, persp, renderer, world, otherFloors } from './scene.ts'
+import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, isLamp, persp, renderer, world, otherFloors } from './scene.ts'
 import { faceEl, fadeEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { act } from './actions.ts'
 import { switchFloor } from './store.ts'
@@ -114,6 +114,8 @@ export function standUp() {
   applyLook()
 }
 export const SEAT: Record<string, { top: number; lie?: boolean }> = { chair: { top: 45 }, stool: { top: 72 }, ottoman: { top: 45 }, sofa: { top: 42 }, bed: { top: 52, lie: true } }
+// Kenney 가구: 목록의 앉는 높이(seat)를 쓴다. 침대는 눕기
+for (const t of CATALOG_V2) if (t.pack === 'kenney' && t.seat) SEAT[t.id] = { top: t.seat, lie: t.src?.startsWith('bed') }
 export const aim = new THREE.Raycaster()
 export const REACH = 260 // cm
 export function aimedFurniture() {
@@ -135,14 +137,14 @@ export function setEmissive(g: THREE.Object3D, match: (m: THREE.MeshStandardMate
 }
 export type Action = { label: string; run: () => void }
 export function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action | null {
-  if (f.type === 'pendant') {
+  if (isLamp(f.type)) {
     const on = !!g.userData.on
     return { label: on ? '조명 끄기' : '조명 켜기', run: () => {
       const next = !on
       g.userData.on = next
       setEmissive(g, () => true, 0xffd08a, next, 0.45)
       let light = g.userData.light as THREE.PointLight | undefined
-      if (!light) { light = new THREE.PointLight(0xffd9a0, 0, 700, 0); light.position.set(0, 150, 0); g.add(light); g.userData.light = light }
+      if (!light) { light = new THREE.PointLight(0xffd9a0, 0, 700, 0); light.position.set(0, f.type === 'pendant' ? 150 : f.h * 0.8, 0); g.add(light); g.userData.light = light }
       light.intensity = next ? 1.1 : 0
     } }
   }
@@ -164,7 +166,7 @@ export function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action 
       let lx = c * dx + s * dz
       const lim = Math.max(0, f.w / 2 - (seat.lie ? 45 : 30))
       lx = Math.max(-lim, Math.min(lim, lx))
-      const lz = seat.lie ? -f.d * 0.2 : f.type === 'sofa' ? 5 : 0
+      const lz = seat.lie ? -f.d * 0.2 : f.type === 'sofa' || f.type.startsWith('k_lounge') ? 5 : 0
       const top = seat.top * (f.h / (furnitureTypeV2(f.type)?.h ?? f.h))
       S.seated = { x: p.x, z: p.z, yaw: S.yaw, pitch: S.pitch, eye: top + (seat.lie ? 28 : 72) }
       p.x = f.x + c * lx - s * lz; p.z = f.y + s * lx + c * lz

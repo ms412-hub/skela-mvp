@@ -2,16 +2,16 @@
 // 좌표: 평면 x 오른쪽 +, y 아래쪽 +. 가구의 폭(w)은 로컬 x, 깊이(d)는 로컬 z. 회전 rot(도)일 때
 //   로컬 x → (cos r, sin r), 로컬 z(앞) → (-sin r, cos r). 뒷면(-z)이 벽을 보게 붙인다.
 import type { Furniture, Plan, Wall } from '../Plan.ts'
-import { furnitureTypeV2 } from './catalog2.ts'
+import { furnitureTypeV2, kenneyWithRole } from './catalog2.ts'
 import { isOutside } from './house.ts'
 
 // 바닥에 까는 것: 무엇과도 겹쳐도 된다
-export const FLOOR_ITEMS = new Set(['tile', 'floortile', 'rug'])
+export const FLOOR_ITEMS = new Set(['tile', 'floortile', 'rug', ...kenneyWithRole('floor')])
 // 벽에 붙여 쓰는 가구: 벽 가까이 가져가면 뒷면이 벽에 붙고 방향이 맞춰진다
-export const WALL_ITEMS = new Set(['bed', 'sofa', 'desk', 'wardrobe', 'bookshelf', 'counter', 'fridge', 'tv', 'toilet', 'basin', 'bathtub', 'upper', 'tallcab', 'washer', 'dryer', 'rack', 'vanity', 'dresser', 'mirror', 'stairs', 'stairsdown'])
+export const WALL_ITEMS = new Set(['bed', 'sofa', 'desk', 'wardrobe', 'bookshelf', 'counter', 'fridge', 'tv', 'toilet', 'basin', 'bathtub', 'upper', 'tallcab', 'washer', 'dryer', 'rack', 'vanity', 'dresser', 'mirror', 'stairs', 'stairsdown', ...kenneyWithRole('wall')])
 // 의자류는 탁자류 밑으로 밀어 넣을 수 있다
-const SEATS = new Set(['chair', 'stool', 'ottoman'])
-const TABLES = new Set(['dining', 'desk', 'table', 'island', 'vanity', 'counter'])
+const SEATS = new Set(['chair', 'stool', 'ottoman', ...kenneyWithRole('seat')])
+const TABLES = new Set(['dining', 'desk', 'table', 'island', 'vanity', 'counter', ...kenneyWithRole('table'), 'k_desk', 'k_deskCorner'])
 
 export const SNAP_DIST = 25 // 벽에서 이 거리 안이면 붙는다
 const EPS = 1 // 맞닿은 것은 겹침으로 치지 않는다
