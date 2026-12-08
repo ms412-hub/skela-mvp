@@ -172,4 +172,5 @@ html:root[data-ab-theme="dark"] {
 .rs-ctx button:hover:not([disabled]), .rs-ctx button:focus-visible { background: var(--line); outline: none; }
 .rs-ctx button[disabled] { opacity: 0.4; cursor: not-allowed; }
 .rs-ctx button.danger { color: #c0392b; }
+.rs-ctx small { font-size: 11px; opacity: 0.85; white-space: nowrap; }
 .rs-ctx kbd { font: 11px 'IBM Plex Mono', monospace; opacity: 0.6; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
