@@ -9,6 +9,7 @@ import type { Furniture, Plan } from '../Plan.ts'
 import { CATALOG_V2, furnitureTypeV2, matchType, type FurnitureTypeV2 } from './catalog2.ts'
 import { WALL_ITEMS, alignToNeighbors, isFree as looseFree, snapToWall, FLOOR_ITEMS, footprint, rectsOverlap, verticalRange } from './placement.ts'
 import { addRoom } from './housing.ts'
+import { flipLooksSame } from './scene2.ts'
 
 export type Rect = { x0: number; y0: number; x1: number; y1: number }
 export type Rooms = Map<string, Rect>
@@ -217,7 +218,7 @@ function runLine(plan: Plan, rooms: Rooms, raw: string, last: { room: string | n
     for (const m of mods) {
       const mw = m.split(/\s+/)
       if (mw[0] === '맞추기') { const a = alignToNeighbors(next, f); if (a && inside(r, a.f)) { f = a.f; notes.push('맞춤') } else notes.push('맞출 것 없음') }
-      else if (mw[0] === '반전') { f = { ...f, flip: !(f as Furniture & { flip?: boolean }).flip } as Furniture; notes.push('반전') }
+      else if (mw[0] === '반전') { f = { ...f, flip: !(f as Furniture & { flip?: boolean }).flip } as Furniture; notes.push(flipLooksSame(f.type) ? '반전 (양쪽 같은 모양이라 똑같아 보여요)' : '반전') }
       else if (mw[0] === '돌리기') {
         const deg = Number(mw[1] ?? 90); if (!Number.isFinite(deg)) return { plan, ok: false, msg: '돌리기 뒤에는 각도(숫자)를 써요. 예) | 돌리기 45' }
         const g = { ...f, rot: (((f.rot + deg) % 360) + 360) % 360 }

@@ -69,3 +69,10 @@ test('좌우 반전: CAD 도면의 가구 안쪽 선도 반전된다', () => {
   const a = svg(f), b = svg({ ...f, flip: true } as Furniture)
   assert.ok(a && b && a !== b, '반전하면 도면이 달라짐')
 })
+
+test('좌우 반전해도 똑같아 보이는 가구를 알아본다 (반전 버튼을 흐리게 하는 기준)', async () => {
+  const { flipLooksSame } = await import('../src/interior/v2/scene2.ts')
+  for (const id of ['bed', 'sofa', 'table', 'chair', 'desk']) assert.equal(flipLooksSame(id), true, `${id}는 양쪽 같음`)
+  assert.equal(flipLooksSame('stairs'), false, '계단은 양쪽이 다름')
+  assert.equal(flipLooksSame('없는가구'), false)
+})

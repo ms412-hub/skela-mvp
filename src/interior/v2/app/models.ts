@@ -5,6 +5,11 @@ import * as THREE from 'three'
 import type { Plan } from '../../Plan.ts'
 import type { ModelData } from '../kenney/types.ts'
 import { furnitureTypeV2 } from '../catalog2.ts'
+import { setModelFlipCheck } from '../scene2.ts'
+import { modelFlipSame } from '../kenney/modelSymmetry.ts'
+
+// 우클릭 메뉴의 "좌우 반전": 모델로 보이는 가구는 모델 모양도 양쪽이 같아야 반전해도 같아 보인다
+setModelFlipCheck(modelFlipSame)
 
 export const MODELS_KEY = 'archi-build-models'
 export function loadModelsOn(): boolean { try { return localStorage.getItem(MODELS_KEY) !== 'off' } catch { return true } }

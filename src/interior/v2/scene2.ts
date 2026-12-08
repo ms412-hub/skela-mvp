@@ -17,6 +17,24 @@ export type BoxFilter = {
   rawSize?: boolean // 떨림 방지 확대를 하지 않은 원래 크기 (가구 원점 계산용)
 }
 
+// 좌우 반전해도 모양이 똑같은 가구인지: 상자를 왼쪽↔오른쪽으로 뒤집어도 같은 상자 묶음이면 같다.
+// 모델로 보이는 가구는 모델 모양도 같아야 같다 (모델 검사는 모델을 쓰는 쪽에서 끼워 넣는다)
+const flipSameCache = new Map<string, boolean>()
+let modelFlipSame: ((typeId: string) => boolean) | null = null
+export function setModelFlipCheck(fn: ((typeId: string) => boolean) | null) { modelFlipSame = fn; flipSameCache.clear() }
+export function flipLooksSame(typeId: string): boolean {
+  const hit = flipSameCache.get(typeId)
+  if (hit !== undefined) return hit
+  const t = furnitureTypeV2(typeId)
+  if (!t) return false
+  const key = (x: number, b: { y: number; z: number; w: number; h: number; d: number; color?: string }) => [x, b.y, b.z, b.w, b.h, b.d].map((v) => Math.round(v * 10)).join(',') + (b.color ?? '')
+  const have = new Set(t.boxes.map((b) => key(b.x, b)))
+  let same = t.boxes.every((b) => have.has(key(-b.x, b)))
+  if (same && modelFlipSame) same = modelFlipSame(typeId)
+  flipSameCache.set(typeId, same)
+  return same
+}
+
 export function furnitureBoxesV2(f: FurnitureV2, rawSize = false): SceneBox[] {
   const t = furnitureTypeV2(f.type)
   if (!t) return []

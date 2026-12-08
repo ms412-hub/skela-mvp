@@ -189,3 +189,21 @@ test('좌우 반전 모델(3D 파일): 모양이 x로 거울처럼 바뀌고, �
     }
   }
 })
+
+test('모델까지 보고 좌우 반전이 보이는지: 코너 소파는 다름, 라운지 소파는 같음, 상자만 같아도 모델이 다르면 다름', async () => {
+  const { flipLooksSame, setModelFlipCheck } = await import('../src/interior/v2/scene2.ts')
+  const { modelFlipSame } = await import('../src/interior/v2/kenney/modelSymmetry.ts')
+  assert.equal(modelFlipSame('k_loungeSofaCorner'), false)
+  assert.equal(modelFlipSame('k_loungeSofa'), true)
+  assert.equal(modelFlipSame('bed'), true, '모델 없는 가구는 상자만 본다')
+  setModelFlipCheck(modelFlipSame)
+  try {
+    assert.equal(flipLooksSame('k_loungeSofa'), true)
+    assert.equal(flipLooksSame('k_loungeSofaCorner'), false)
+    // 개수대·노트북: 상자로는 양쪽이 같지만 모델(수도꼭지·화면 위치)은 달라서 반전 버튼을 살려 둔다
+    setModelFlipCheck(null)
+    assert.equal(flipLooksSame('k_kitchenSink'), true); assert.equal(flipLooksSame('k_laptop'), true)
+    setModelFlipCheck(modelFlipSame)
+    assert.equal(flipLooksSame('k_kitchenSink'), false); assert.equal(flipLooksSame('k_laptop'), false)
+  } finally { setModelFlipCheck(null) }
+})

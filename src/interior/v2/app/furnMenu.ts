@@ -1,7 +1,7 @@
 // 가구 우클릭 메뉴: 누른 자리에 바로 45° 돌리기·좌우 반전·주변에 맞추기·복사·잠금·삭제.
 // 돌리기·반전·맞추기·잠금은 이어서 누르기 좋게 메뉴를 열어 둔 채 두고, 복사·삭제는 누르면 닫힌다.
 // 바깥을 누르거나 Esc·휠·보기 바꾸기에서 닫힌다
-import type { FurnitureV2 } from '../scene2.ts'
+import { flipLooksSame, type FurnitureV2 } from '../scene2.ts'
 import { S } from './state.ts'
 import { esc } from './dom.ts'
 import { fname } from './labels.ts'
@@ -36,9 +36,12 @@ function onKey(e: KeyboardEvent) {
 
 function html(f: FurnitureV2) {
   const lk = !!f.locked, dis = lk ? 'disabled title="잠겨 있어요. 잠금을 풀면 바꿀 수 있어요"' : ''
+  // 왼쪽·오른쪽 모양이 같은 가구(기본 침대·탁자 등)는 반전해도 똑같아 보여서 흐리게 (이미 켜져 있으면 끌 수 있게 둔다)
+  const same = !f.flip && flipLooksSame(f.type)
+  const flipDis = lk ? dis : same ? 'disabled title="이 가구는 왼쪽·오른쪽 모양이 같아서 반전해도 똑같아 보여요"' : 'title="왼쪽·오른쪽을 뒤집어요 (코너 소파·코너 책상처럼 양쪽이 다른 가구)"'
   return `<div class="rs-ctx-title">${esc(fname(f))}${lk ? ' · 🔒' : ''}</div>
     <button role="menuitem" data-ctx="rot45" ${dis}><span>↻ 45° 돌리기</span></button>
-    <button role="menuitem" data-ctx="flip" ${dis} aria-pressed="${!!f.flip}"><span>⇋ 좌우 반전</span>${f.flip ? '<kbd>켜짐</kbd>' : ''}</button>
+    <button role="menuitem" data-ctx="flip" ${flipDis} aria-pressed="${!!f.flip}"><span>⇋ 좌우 반전</span>${f.flip ? '<kbd>켜짐</kbd>' : same ? '<small>양쪽 같은 모양</small>' : ''}</button>
     <button role="menuitem" data-ctx="align" ${dis} title="가장 가까운 가구의 방향·줄에 맞춰요 (없으면 벽 방향)"><span>⊞ 주변에 맞추기</span></button>
     <button role="menuitem" data-ctx="dup"><span>⧉ 복사</span></button>
     <button role="menuitem" data-ctx="lock"><span>${lk ? '🔓 잠금 풀기' : '🔒 잠그기'}</span></button>
