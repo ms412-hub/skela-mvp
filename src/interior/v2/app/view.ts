@@ -8,7 +8,7 @@ import type { View } from './types.ts'
 import { S } from './state.ts'
 import { setWallOpacity, setWallTransparent } from './sceneBoxes.ts'
 import { EYE, coarse, PILOT_ENABLED } from './config.ts'
-import { applyLightTime, applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
+import { applyHighlight, applyLightTime, applyTheme, attachGizmo, grid, orbit3d, orbitPlan, ortho, persp, rebuild, renderer, sun } from './scene.ts'
 import { cornerEl, crossEl, faceEl, frameEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { commitPilot, updateCamHelpers } from './cameras.ts'
 import { leaveImmersive } from './walk.ts'
@@ -117,6 +117,7 @@ export function setView(v: View) {
   if (wasWalk && v !== 'walk') rebuild() // 걷기용 장면을 편집용으로 되돌린다
   // 걷기에서는 벽이 늘 불투명이라 투명 처리(정렬·혼합)를 꺼서 가볍게 한다. 다른 보기(벽이 흐려짐)에서는 다시 켠다
   setWallBlend(v !== 'walk')
+  applyHighlight() // 카메라 보기는 장면을 다시 만들지 않으니 여기서 강조를 켜고 끈다
   attachGizmo()
   updateCamHelpers()
   applySection()
