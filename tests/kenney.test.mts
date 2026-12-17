@@ -169,7 +169,7 @@ test('3D 파일용 모델: m 단위로 굳힌 모양이 가구 크기(바꾼 크
     else assert.ok(names.includes(t.color))
     for (const m of ms) assert.ok(m.geometry.getAttribute('normal'), '법선 있음')
   }
-  assert.equal(bakedModelMeshes({ type: 'bed', w: 100, h: 50, d: 200 }, mat), null, '기본 상자 가구는 모델 없음')
+  assert.equal(bakedModelMeshes({ type: 'stairs', w: 100, h: 50, d: 200 }, mat), null, '맞는 모델이 없는 기본 가구(계단)는 모델 없음')
 })
 
 test('좌우 반전 모델(3D 파일): 모양이 x로 거울처럼 바뀌고, 면 방향(법선)도 거울과 같다', async () => {
@@ -195,7 +195,7 @@ test('모델까지 보고 좌우 반전이 보이는지: 코너 소파는 다름
   const { modelFlipSame } = await import('../src/interior/v2/kenney/modelSymmetry.ts')
   assert.equal(modelFlipSame('k_loungeSofaCorner'), false)
   assert.equal(modelFlipSame('k_loungeSofa'), true)
-  assert.equal(modelFlipSame('bed'), true, '모델 없는 가구는 상자만 본다')
+  assert.equal(modelFlipSame('tile'), true, '모델 없는 가구는 상자만 본다')
   setModelFlipCheck(modelFlipSame)
   try {
     assert.equal(flipLooksSame('k_loungeSofa'), true)

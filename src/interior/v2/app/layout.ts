@@ -3,7 +3,7 @@ import { TEMPLATES } from '../../templates.ts'
 import { CAMERA_ENABLED } from './config.ts'
 import { themeSegHtml } from './theme.ts'
 import { drawingsHtml } from './drawingsHtml.ts'
-import { missionHtml, quickHtml, todHtml } from './housingUi.ts'
+import { detailHtml, missionHtml, quickHtml, todHtml } from './housingUi.ts'
 import { scriptHtml } from './scriptUi.ts'
 
 export function layoutHtml(): string {
@@ -60,7 +60,7 @@ export function layoutHtml(): string {
       <button data-tool="text" title="누른 자리에 글씨">글씨 <kbd>T</kbd></button>
       <button data-tool="line" title="점을 이어 선 긋기 (Esc로 끝)">선 <kbd>K</kbd></button>
     </div>
-    ${todHtml()}
+    ${todHtml()}${detailHtml()}
     <div class="rs-pad" id="rs-pad" hidden>
       <button class="up" data-move="f" aria-label="앞으로">▲</button>
       <button class="lt" data-move="l" aria-label="왼쪽">◀</button>

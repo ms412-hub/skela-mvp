@@ -8,6 +8,7 @@ import { cutawayWalls } from './scene2.ts'
 import { aspectRatio, type VCamera } from './camera.ts'
 import type { Ref } from './app/types.ts'
 import { S } from './app/state.ts'
+import { modelsOn } from './app/models.ts'
 import { setWallOpacity } from './app/sceneBoxes.ts'
 import { CAMERA_ENABLED, PILOT_ENABLED } from './app/config.ts'
 import { $ } from './app/dom.ts'
@@ -149,7 +150,7 @@ initDrawings()
 initCad()
 initHousing()
 initScript()
-initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView, models: () => S.models })
+initExport({ project: () => S.project, plan: () => S.plan, sel: () => S.sel, camById, floorName, grabCurrentView, models: () => modelsOn(S.detail) })
 initDownloads()
 
 rebuild()
@@ -189,7 +190,7 @@ function camScreen(id: string) {
   put: (type: string, x: number, y: number, rot = 0) => { const t = furnitureTypeV2(type); if (!t) return null; const next = P.addFurniture(S.plan, type, x, y, t); const f = next.furniture[next.furniture.length - 1]; commit(rot ? P.updateFurniture(next, f.id, { rot }) : next); return f.id },
   // 시험용: 빈 층에 네모 방 하나 (비교 화면 만들기)
   freshRoom: (w: number, d: number) => { const r = addRoom(P.emptyPlan(), { x: 0, y: 0 }, { x: w, y: d }); commit({ ...r.plan, name: S.plan.name }); return r.added },
-  models: () => { let meshes = 0; const furn = new Set<string>(); world.traverse((o) => { if (o.userData.model && o.visible) { meshes++; const r = o.userData.ref as { id?: string } | undefined; if (r?.id) furn.add(r.id) } }); return { on: S.models, meshes, furniture: [...furn], thumbs: thumbsMade(), visible: quickVisible() } },
+  models: () => { let meshes = 0; const furn = new Set<string>(); world.traverse((o) => { if (o.userData.model && o.visible) { meshes++; const r = o.userData.ref as { id?: string } | undefined; if (r?.id) furn.add(r.id) } }); return { on: modelsOn(S.detail), detail: S.detail, meshes, furniture: [...furn], thumbs: thumbsMade(), visible: quickVisible() } },
   housing: () => { let lamps = 0; world.traverse((o) => { if ((o as THREE.PointLight).isPointLight && (o as THREE.PointLight).intensity > 0) lamps++ }); const h = scene.children.find((o) => (o as THREE.HemisphereLight).isHemisphereLight) as THREE.HemisphereLight; return { tool: S.tool, roomStart: S.roomStart, typed: S.typed, tod: S.tod, hemi: h.intensity, sun: sun.intensity, lamps, bg: (scene.background as THREE.Color | null)?.getHexString() ?? null } },
   // 시험용: 지금 카메라, 화면 점의 물체, 가구 우클릭 메뉴 열기
   get camera() { return S.camera }, pickAt: (x: number, y: number) => pick({ clientX: x, clientY: y } as PointerEvent), openFurnMenu,

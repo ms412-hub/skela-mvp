@@ -3,7 +3,7 @@ import { runScript, inspectScene, SCRIPT_SPEC, type Rooms, type RunResult } from
 import { roomEdges, uncovered } from '../housing.ts'
 import { S } from './state.ts'
 import { commit, select, undo } from './store.ts'
-import { toast } from './dom.ts'
+import { keepInView, toast } from './dom.ts'
 import { fit } from './view.ts'
 
 const EXAMPLE = `# 예시: 거실 + 침실 작은 집
@@ -64,7 +64,7 @@ export function toggleScript(open?: boolean) {
   const on = open ?? el.hidden
   el.hidden = !on
   btn.setAttribute('aria-expanded', String(on))
-  if (on) { document.getElementById('rs-quick')?.setAttribute('hidden', ''); document.getElementById('rs-quick-btn')?.setAttribute('aria-expanded', 'false'); $<HTMLTextAreaElement>('rs-script-text')?.focus() }
+  if (on) { keepInView(el); document.getElementById('rs-quick')?.setAttribute('hidden', ''); document.getElementById('rs-quick-btn')?.setAttribute('aria-expanded', 'false'); $<HTMLTextAreaElement>('rs-script-text')?.focus() }
 }
 
 function show(r: RunResult) {
