@@ -18,6 +18,7 @@ import { drawScene, exportRenderer, flatten, makeExportScene, orthoCam } from '.
 import { addCaps, projectTop, sectionTop } from './section.ts'
 import { cadDocument, levelMarks, mmText, wallsBounds, type CadTheme } from '../cad.ts'
 import { viewBounds } from './view.ts'
+import { modelsOn } from './models.ts'
 
 type TabCtx = { body: HTMLElement; out: HTMLElement; run: (fn: () => Promise<void>) => void; setProg: (r: number | null) => void }
 type Shot = Side | 'aerial'
@@ -46,7 +47,7 @@ export function buildingScene(p: PR.Project, format: OutFormat, transparent: boo
     const meshes: THREE.Mesh[] = []
     for (const f of p.floors) {
       const pl = wallsToFloorGap(f.plan, p.floorGap)
-      meshes.push(...addBoxes(g, pl, buildBoxesV2(pl, { forExport: true }), PR.floorElevation(p, f.id), false, matFor, { color: PR.exteriorColor(p) }, S.models).meshes)
+      meshes.push(...addBoxes(g, pl, buildBoxesV2(pl, { forExport: true }), PR.floorElevation(p, f.id), false, matFor, { color: PR.exteriorColor(p) }, modelsOn(S.detail)).meshes)
     }
     const rf = buildRoof(p)
     if (rf) {

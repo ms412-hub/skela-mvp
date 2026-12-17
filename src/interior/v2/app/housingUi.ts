@@ -4,16 +4,25 @@ import { CLIENT, TIMES, TIME_ORDER, missionSteps, type MissionFlags, type TimeOf
 import { S, TOD_KEY } from './state.ts'
 import { applyTheme, rebuild } from './scene.ts'
 import { commit, select } from './store.ts'
-import { toast } from './dom.ts'
+import { keepInView, toast } from './dom.ts'
 import { fit } from './view.ts'
 import { setTool } from './input.ts'
 import { CATALOG_V2, CATEGORY_NAME, PACK_NAME, ROOM_NAME, ROOM_ORDER, furnitureTypeV2, matchType, type Category, type FurnitureTypeV2, type Pack, type Room } from '../catalog2.ts'
 import { watchThumbs } from './thumbs.ts'
-import { MODELS_KEY } from './models.ts'
+import { DETAILS, DETAIL_NAME, DETAIL_READY, MODELS_KEY, type Detail } from './models.ts'
 
 const ICON: Record<TimeOfDay, string> = { morning: '🌅', day: '☀️', evening: '🌇', night: '🌙' }
 export function todHtml(): string {
-  return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}<button data-models aria-pressed="${S.models}" title="K 표시 가구를 모델로 볼지, 상자로 볼지 (비교용)">🪑 모델로 보기</button></div>`
+  return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}</div>`
+}
+// 3D·걷기 화면 오른쪽 위 "가구 모양" 칸 (시간대 칸 아래): 간단(모두 상자) · 보통(모델) · 고급(준비 중). 평면은 늘 상자라 숨긴다
+const DETAIL_TIP: Record<Detail, string> = {
+  simple: '모든 가구를 상자로 (가볍고 빨라요)',
+  normal: '가구를 Kenney 저폴리 모델로 (기본 가구도 비슷한 모델을 입혀요)',
+  high: '잘 만든 고급 모델 (준비 중이에요)',
+}
+export function detailHtml(): string {
+  return `<div class="rs-tod rs-detail" id="rs-detail" role="group" aria-label="가구 모양" hidden><span class="rs-detail-lb" aria-hidden="true">가구 모양</span>${DETAILS.map((d) => `<button data-detail="${d}" aria-pressed="${S.detail === d}" title="${DETAIL_TIP[d]}"${DETAIL_READY[d] ? '' : ' disabled'}>${DETAIL_NAME[d]}</button>`).join('')}</div>`
 }
 /* 위 줄의 "가구 · 벽" 칸: 누르면 아래로 내려와서, 왼쪽에서 다른 일을 하면서도 가구·벽을 바로 놓는다.
    가구가 많아져도 찾기 쉽게: 미리보기 그림, 분류·공간·팩 거르기, ★ 즐겨찾기, 최근 쓴 것, 이름·영어·찾기 말 찾기 */
@@ -89,7 +98,7 @@ export function toggleQuick(open?: boolean) {
   const on = open ?? el.hidden
   el.hidden = !on
   btn.setAttribute('aria-expanded', String(on))
-  if (on) { syncHousing(); filterQuick(); document.getElementById('rs-script')?.setAttribute('hidden', ''); document.getElementById('rs-script-btn')?.setAttribute('aria-expanded', 'false') }
+  if (on) { keepInView(el); syncHousing(); filterQuick(); document.getElementById('rs-script')?.setAttribute('hidden', ''); document.getElementById('rs-script-btn')?.setAttribute('aria-expanded', 'false') }
 }
 export const quickOpen = () => !(document.getElementById('rs-quick')?.hidden ?? true)
 
@@ -105,13 +114,14 @@ export function setTod(t: TimeOfDay) {
   toast(`${TIMES[t].label} 조명이에요.${TIMES[t].lamps ? ' 천장 조명이 켜졌어요.' : ''}`)
 }
 
-// K 가구를 모델로 볼지 상자로 볼지 (같은 방에서 바로 비교)
-export function setModels(on: boolean) {
-  S.models = on
-  try { localStorage.setItem(MODELS_KEY, on ? 'on' : 'off') } catch { /* 무시 */ }
-  document.querySelectorAll('[data-models]').forEach((b) => b.setAttribute('aria-pressed', String(on)))
+// 가구 모양 단계 바꾸기 (같은 방에서 바로 비교). 아직 준비 중인 단계는 고를 수 없다
+export function setDetail(d: Detail) {
+  if (!DETAIL_READY[d] || S.detail === d) return
+  S.detail = d
+  try { localStorage.setItem(MODELS_KEY, d) } catch { /* 무시 */ }
+  document.querySelectorAll<HTMLButtonElement>('[data-detail]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.detail === d)))
   rebuild()
-  toast(on ? 'K 가구를 모델로 보여요.' : 'K 가구를 상자로 보여요. (충돌·도면은 원래 이 상자로 계산해요)')
+  toast(d === 'simple' ? '가구를 모두 상자로 보여요. (충돌·도면은 원래 이 상자로 계산해요)' : '가구를 모델로 보여요. (평면 화면은 그대로 상자 모양이에요)')
 }
 
 /* 손님 부탁: 진행(걸어 봤는지·찍었는지)은 이 브라우저에만 기억 */
@@ -132,6 +142,8 @@ export function syncHousing() {
     tod.hidden = S.view === 'plan'
     tod.querySelectorAll<HTMLButtonElement>('[data-tod]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tod === S.tod)))
   }
+  const det = document.getElementById('rs-detail')
+  if (det) det.hidden = S.view === 'plan'
   if (S.view === 'walk' && !M.walked) { M.walked = true; saveM() }
   const el = document.getElementById('rs-mission')
   if (!el) return
@@ -180,7 +192,8 @@ export function initHousing() {
       }
       return
     }
-    if ((e.target as HTMLElement).closest('[data-models]')) { setModels(!S.models); return }
+    const dt = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-detail]')
+    if (dt) { setDetail(dt.dataset.detail as Detail); return }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tod], [data-mission]')
     if (!t) return
     if (t.dataset.tod) { setTod(t.dataset.tod as TimeOfDay); return }

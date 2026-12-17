@@ -6,6 +6,13 @@ export const num = (id: string, label: string, v: number, attrs = '') => `<div c
 export const opt = (v: string, label: string, cur: string) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`
 export const check = (id: string, label: string, on: boolean, dis = false) => `<label class="rs-check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}/> ${label}</label>`
 
+// 위 줄에서 아래로 내려오는 칸이 화면 오른쪽 밖으로 나가지 않게 왼쪽으로 당긴다 (버튼 줄이 길어 버튼이 오른쪽에 있을 때)
+export function keepInView(el: HTMLElement, margin = 12) {
+  el.style.left = ''
+  const r = el.getBoundingClientRect(), over = r.right - (window.innerWidth - margin)
+  if (over > 0) el.style.left = `${-Math.min(over, Math.max(0, r.left - margin))}px`
+}
+
 let toastTimer = 0
 export function toast(msg: string) {
   const viewEl = $('rs-view')

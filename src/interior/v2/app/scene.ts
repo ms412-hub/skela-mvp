@@ -22,6 +22,7 @@ import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
 import { TIMES, sunOffset } from '../housing.ts'
 import { furnitureTypeV2 } from '../catalog2.ts'
+import { modelsOn } from './models.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
@@ -115,7 +116,7 @@ export function rebuild() {
   // 집 바깥은 한 색: 프로젝트의 바깥벽색(정하지 않았으면 1층 벽 색)으로 모든 층의 바깥 겉면을 칠한다
   const ext = { color: PR.exteriorColor(S.project) }
   if (S.stack) {
-    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, S.models) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, modelsOn(S.detail)) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const rf = buildRoof(S.project)
     if (rf) world.add(rf)
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
@@ -124,7 +125,7 @@ export function rebuild() {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
     const walkMulti = S.view === 'walk' && (S.project.floors.length > 1 || (S.project.roof?.kind ?? 'none') !== 'none')
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
-    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, S.models)
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, modelsOn(S.detail))
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     S.furnSolids = walkSolids(S.plan)
@@ -136,7 +137,7 @@ export function rebuild() {
       for (const f of S.project.floors) {
         if (f.id === S.project.currentFloorId) continue
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
-        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, S.models)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, modelsOn(S.detail))
       }
       const rf = buildRoof(S.project, base)
       if (rf) otherFloors.add(rf)

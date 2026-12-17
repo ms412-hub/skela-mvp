@@ -14,6 +14,7 @@ import { modal, opt } from './dom.ts'
 import { dlLink, toBlob } from './files.ts'
 import { drawScene, makeExportScene, orthoCam } from './exporter.ts'
 import { floorName } from './store.ts'
+import { modelsOn } from './models.ts'
 
 const PX_PER_CM = 3, MAX_PX = 2048
 type Shots = { floor: HTMLCanvasElement } & Record<WallSide, HTMLCanvasElement>
@@ -22,7 +23,7 @@ type Shots = { floor: HTMLCanvasElement } & Record<WallSide, HTMLCanvasElement>
 export async function shootRoom(room: RoomRect, format: OutFormat, onProgress?: (r: number) => void): Promise<Shots> {
   const plan = S.plan
   const boxes = buildBoxesV2(plan, { forExport: true })
-  const made = makeExportScene({ format, transparent: false, flat: true }, room, 0, (g, matFor) => addBoxes(g, plan, boxes, 0, false, matFor, { color: PR.exteriorColor(S.project) }, S.models).meshes)
+  const made = makeExportScene({ format, transparent: false, flat: true }, room, 0, (g, matFor) => addBoxes(g, plan, boxes, 0, false, matFor, { color: PR.exteriorColor(S.project) }, modelsOn(S.detail)).meshes)
   const views = [['floor', roomFloorView(room)] as const, ...WALL_SIDES.map((s) => [s, wallElevationView(room, s)] as const)]
   const out = {} as Shots
   try {

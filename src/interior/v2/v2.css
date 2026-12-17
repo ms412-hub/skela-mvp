@@ -256,3 +256,9 @@ html:root[data-ab-theme="dark"] {
 .rs-script-help pre { margin-top: 6px; }
 .rs-quick.rs-script { width: min(440px, calc(100vw - 24px)); }
 .rs-dialog:focus { outline: none; } /* 열 때 창 안으로 옮긴 커서 테두리는 안 보이게 */
+/* 가구 모양 단계 (간단 · 보통 · 고급) */
+.rs-detail { top: 96px; align-items: center; }
+.rs-detail button[disabled] { opacity: 0.45; cursor: not-allowed; }
+.rs-detail-lb { font-size: 11.5px; color: var(--muted); padding: 0 4px 0 6px; }
+/* 찍은 사진 칸: 찍기 전에는 숨긴다 (보이면 빈 그림이 나왔다) */
+.rs-shotchip[hidden] { display: none; }
