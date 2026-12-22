@@ -28,6 +28,7 @@ import { faceHouse, interact, keys, mouseLocked, padHeld, placeAtStairs, toggleF
 import type { RoofKind } from '../roof.ts'
 import { withoutExteriorDoors } from '../house.ts'
 import { alignToNeighbors, findFreeSpot } from '../placement.ts'
+import { isFloorTex, isWallTex } from '../surfaces.ts'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -112,6 +113,9 @@ export function onField(id: string, raw: string, checked: boolean) {
   if (id === 'p-floor') return commit({ ...S.plan, floorColor: raw })
   if (id === 'p-wall') return commit({ ...S.plan, wallColor: raw })
   if (id === 'pj-ext') return commitProject({ ...S.project, exteriorColor: raw })
+  if (id === 'p-floortex') return isFloorTex(raw) && commit({ ...S.plan, floorTex: raw })
+  if (id === 'p-walltex') return isWallTex(raw) && commit({ ...S.plan, wallTex: raw })
+  if (id === 'pj-exttex') return isWallTex(raw) && commitProject({ ...S.project, exteriorTex: raw })
   if (id === 'pj-roof') return commitProject({ ...S.project, roof: { kind: raw as RoofKind, color: S.project.roof?.color ?? '#6b4a3a' } })
   if (id === 'pj-roofc') return commitProject({ ...S.project, roof: { kind: S.project.roof?.kind ?? 'gable', color: raw } })
   const s = S.sel

@@ -5,9 +5,10 @@ import { emptyPlan, fromPlanFile, nextId, toPlanFile } from '../Plan.ts'
 import { MAX_CAMERAS, sanitizeCamera, type VCamera } from './camera.ts'
 import { withoutExteriorDoors } from './house.ts'
 import { sanitizeRoof, type Roof } from './roof.ts'
+import { isWallTex, type WallTex } from './surfaces.ts'
 
 export type Floor = { id: string; name: string; plan: Plan }
-export type Project = { name: string; floorGap: number; currentFloorId: string; floors: Floor[]; cameras: VCamera[]; exteriorColor?: string; roof?: Roof }
+export type Project = { name: string; floorGap: number; currentFloorId: string; floors: Floor[]; cameras: VCamera[]; exteriorColor?: string; exteriorTex?: WallTex; roof?: Roof }
 // 집 바깥벽 색: 따로 정하지 않았으면 1층 벽 색을 따른다
 export const exteriorColor = (p: Project): string => p.exteriorColor ?? p.floors[0]?.plan.wallColor ?? '#e9e6df'
 export type ProjectFile = { format: 'skela-room-project'; version: 2; project: Project }
@@ -35,7 +36,7 @@ export function addFloor(p: Project): Project {
   const src = currentFloor(p).plan
   const id = nextId('floor', p.floors.map((f) => f.id))
   const name = autoName(p)
-  const plan: Plan = { ...emptyPlan(), name, walls: src.walls, openings: withoutExteriorDoors(src).openings, floorColor: src.floorColor, wallColor: src.wallColor }
+  const plan: Plan = { ...emptyPlan(), name, walls: src.walls, openings: withoutExteriorDoors(src).openings, floorColor: src.floorColor, wallColor: src.wallColor, ...(src.floorTex ? { floorTex: src.floorTex } : {}), ...(src.wallTex ? { wallTex: src.wallTex } : {}) }
   return { ...p, floors: [...p.floors, { id, name, plan }], currentFloorId: id }
 }
 export function duplicateFloor(p: Project, srcId: string): Project {
@@ -101,6 +102,7 @@ export function fromAnyFile(json: unknown): { project: Project; migrated: boolea
       currentFloorId: ids.includes(raw.currentFloorId) ? raw.currentFloorId : ids[0],
       floors, cameras,
       ...(sanitizeRoof((raw as { roof?: unknown }).roof) ? { roof: sanitizeRoof((raw as { roof?: unknown }).roof) } : {}),
+      ...(isWallTex((raw as { exteriorTex?: unknown }).exteriorTex) ? { exteriorTex: (raw as { exteriorTex: WallTex }).exteriorTex } : {}),
       ...(typeof (raw as { exteriorColor?: unknown }).exteriorColor === 'string' && /^#[0-9a-f]{6}$/i.test((raw as { exteriorColor: string }).exteriorColor) ? { exteriorColor: (raw as { exteriorColor: string }).exteriorColor } : {}),
     },
     migrated: false,

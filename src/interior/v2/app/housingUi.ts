@@ -9,6 +9,7 @@ import { fit } from './view.ts'
 import { setTool } from './input.ts'
 import { CATALOG_V2, CATEGORY_NAME, PACK_NAME, ROOM_NAME, ROOM_ORDER, furnitureTypeV2, matchType, type Category, type FurnitureTypeV2, type Pack, type Room } from '../catalog2.ts'
 import { watchThumbs } from './thumbs.ts'
+import { renderPanels } from './panels.ts'
 import { DETAILS, DETAIL_NAME, DETAIL_READY, MODELS_KEY, type Detail } from './models.ts'
 
 const ICON: Record<TimeOfDay, string> = { morning: '🌅', day: '☀️', evening: '🌇', night: '🌙' }
@@ -121,7 +122,8 @@ export function setDetail(d: Detail) {
   try { localStorage.setItem(MODELS_KEY, d) } catch { /* 무시 */ }
   document.querySelectorAll<HTMLButtonElement>('[data-detail]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.detail === d)))
   rebuild()
-  toast(d === 'simple' ? '가구를 모두 상자로 보여요. (충돌·도면은 원래 이 상자로 계산해요)' : '가구를 모델로 보여요. (평면 화면은 그대로 상자 모양이에요)')
+  renderPanels() // 재질 무늬 안내 문구
+  toast(d === 'simple' ? '가구를 모두 상자로, 벽·바닥은 색만 보여요. (충돌·도면은 원래 이 상자로 계산해요)' : '가구를 모델로, 벽·바닥은 재질 무늬로 보여요. (평면 화면은 그대로예요)')
 }
 
 /* 손님 부탁: 진행(걸어 봤는지·찍었는지)은 이 브라우저에만 기억 */
