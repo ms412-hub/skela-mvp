@@ -2,7 +2,7 @@
 //
 // 단위: cm. 평면도 좌표는 x 오른쪽 +, y 아래쪽 + (화면과 같음).
 // 상태는 불변 객체다. 바뀐 부분만 새 객체가 되어 되돌리기 이력(undoManager)에 그대로 쌓을 수 있다.
-import { isFloorTex, isWallTex, type FloorTex, type WallTex } from './v2/surfaces.ts'
+import { isFloorTex, isWallTex, MAX_ROOM_FLOORS, type FloorTex, type RoomFloor, type WallTex } from './v2/surfaces.ts'
 
 export type Vec = { x: number; y: number }
 export type Wall = { id: string; a: Vec; b: Vec; thickness: number; height: number }
@@ -17,7 +17,8 @@ export type Anno =
   | { id: string; kind: 'text'; at: Vec; text: string; size: number }
   | { id: string; kind: 'line'; a: Vec; b: Vec }
 // floorTex·wallTex: 바닥·실내 벽 재질 무늬 (v2/surfaces.ts). 없으면 기본값 (바닥 나무 마루, 벽 페인트)
-export type Plan = { name: string; walls: Wall[]; openings: Opening[]; furniture: Furniture[]; floorColor: string; wallColor: string; floorTex?: FloorTex; wallTex?: WallTex; annos?: Anno[] }
+// roomFloors: 방마다 다른 바닥 (없으면 층 바닥과 같음)
+export type Plan = { name: string; walls: Wall[]; openings: Opening[]; furniture: Furniture[]; floorColor: string; wallColor: string; floorTex?: FloorTex; wallTex?: WallTex; roomFloors?: RoomFloor[]; annos?: Anno[] }
 
 export const WALL_THICKNESS = 10
 export const WALL_HEIGHT = 250
@@ -195,11 +196,14 @@ export function fromPlanFile(json: unknown): Plan {
     return []
   })
   const col = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d)
+  const roomFloors: RoomFloor[] = (Array.isArray(p.roomFloors) ? p.roomFloors : []).flatMap((q): RoomFloor[] =>
+    q && isVec(q.at) && isFloorTex(q.tex) && typeof q.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(q.color) ? [{ at: { x: q.at.x, y: q.at.y }, tex: q.tex, color: q.color }] : []).slice(-MAX_ROOM_FLOORS)
   return {
     name: typeof p.name === 'string' ? p.name : '내 방',
     walls, openings, furniture: furniture.map((q) => ({ ...q, color: col(q.color, '#c0c0c0') })),
     floorColor: col(p.floorColor, '#b58b5a'), wallColor: col(p.wallColor, '#e9e6df'),
     ...(isFloorTex(p.floorTex) ? { floorTex: p.floorTex } : {}), ...(isWallTex(p.wallTex) ? { wallTex: p.wallTex } : {}),
+    ...(roomFloors.length ? { roomFloors } : {}),
     ...(annos.length ? { annos } : {}),
   }
 }

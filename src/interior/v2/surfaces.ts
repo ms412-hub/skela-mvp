@@ -13,6 +13,9 @@ export const WALL_TEX: { id: WallTex; label: string }[] = [
   { id: 'plain', label: '페인트' }, { id: 'wallpaper', label: '벽지' }, { id: 'brick', label: '벽돌' },
   { id: 'wood', label: '나무 판넬' }, { id: 'concrete', label: '콘크리트' }, { id: 'stone', label: '돌' },
 ]
+// 방 하나만 다른 바닥: 방 안의 한 점(at, cm)으로 방을 가리킨다 (방에는 따로 이름표가 없어서). 벽을 고쳐 그 점이 방 밖이 되면 안 쓰인다
+export type RoomFloor = { at: { x: number; y: number }; tex: FloorTex; color: string }
+export const MAX_ROOM_FLOORS = 64
 export const DEFAULT_FLOOR_TEX: FloorTex = 'wood'
 export const DEFAULT_WALL_TEX: WallTex = 'plain'
 
@@ -24,6 +27,10 @@ export const floorTexOf = (p: { floorTex?: unknown }): FloorTex => (isFloorTex(p
 export const wallTexOf = (p: { wallTex?: unknown }): WallTex => (isWallTex(p.wallTex) ? p.wallTex : DEFAULT_WALL_TEX)
 export const exteriorTexOf = (p: { exteriorTex?: unknown }): WallTex => (isWallTex(p.exteriorTex) ? p.exteriorTex : DEFAULT_WALL_TEX)
 
+// 방 바닥 재질을 고를 때 같이 바꿔 주는 어울리는 색 (직접 고른 색은 그대로 둔다)
+export const FLOOR_SUGGEST: Record<FloorTex, string> = {
+  wood: '#b58b5a', tile: '#dcd8d0', marble: '#eeebe6', carpet: '#8d929c', concrete: '#b9b6af', plain: '#c9b9a0',
+}
 // 무늬 한 장이 실제로 덮는 크기(cm)와 재질 느낌. plain은 무늬 없음
 export const TEX_INFO: Record<SurfaceTex, { size: number; rough: number; bump: number }> = {
   plain: { size: 100, rough: 0.8, bump: 0 },

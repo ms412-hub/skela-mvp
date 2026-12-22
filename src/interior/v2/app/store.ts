@@ -12,6 +12,9 @@ import { applyHighlight, attachGizmo, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
 import { endWall, renderHint } from './input.ts'
 import { fit } from './view.ts'
+import { roomAt } from '../roomFloors.ts'
+// 방 선택 id "x,y" → 점
+export function roomSelPoint(id: string): { x: number; y: number } | null { const [x, y] = id.split(',').map(Number); return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null }
 
 /* ───── 상태 ───── */
 
@@ -44,6 +47,7 @@ export function findSel(s: NonNullable<Sel>) {
   if (s.kind === 'wall') return S.plan.walls.find((w) => w.id === s.id)
   if (s.kind === 'opening') return S.plan.openings.find((o) => o.id === s.id)
   if (s.kind === 'anno') return S.plan.annos?.find((a) => a.id === s.id)
+  if (s.kind === 'room') { const at = roomSelPoint(s.id); const r = at && roomAt(S.plan, at); return r ? { ...r, at } : undefined }
   return camById(s.id)
 }
 export function select(s: Sel) { S.sel = s; applyHighlight(); attachGizmo(); updateCamHelpers(); renderPanels(); renderHint() }

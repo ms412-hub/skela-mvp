@@ -107,3 +107,82 @@ test('그리기: 무늬 끄면(간단) 예전과 같고, 켜도 그림판이 없
   assert.equal(m.map, null)
   assert.equal(m.color.getHexString(), '123456')
 })
+
+/* ───── 방마다 다른 바닥 ───── */
+import { setRoomFloor, roomFloorMap, roomFloorOf, roomAt } from '../src/interior/v2/roomFloors.ts'
+import { roomRects, roomIndexAt } from '../src/interior/v2/cad.ts'
+
+// 400×300 집을 가운데 벽(x=200)으로 나눈 두 방, 가운데 벽에 문
+function twoRooms(): P.Plan {
+  let p = room()
+  p = P.addWall(p, { x: 200, y: 0 }, { x: 200, y: 300 })
+  return P.addOpening(p, p.walls[4].id, 0.5, 'door')
+}
+
+test('방 바닥: 한 방만 바꾸고, 같은 방을 다시 바꾸면 덮어쓰고, 되돌리면 지운다', () => {
+  let p = twoRooms()
+  const L = { x: 100, y: 150 }, R = { x: 300, y: 150 }
+  const li = roomIndexAt(p, L), ri = roomIndexAt(p, R)
+  assert.ok(li >= 0 && ri >= 0 && li !== ri, '두 방으로 나뉜다')
+  assert.equal(roomFloorOf(p, li).own, false)
+  p = setRoomFloor(p, L, { tex: 'tile', color: '#dddddd' })
+  assert.deepEqual(roomFloorOf(p, li), { tex: 'tile', color: '#dddddd', own: true })
+  assert.equal(roomFloorOf(p, ri).own, false, '옆 방은 그대로')
+  p = setRoomFloor(p, { x: 60, y: 60 }, { tex: 'marble', color: '#ffffff' }) // 같은 방 다른 자리
+  assert.equal(p.roomFloors?.length, 1, '같은 방은 하나만')
+  assert.equal(roomFloorOf(p, li).tex, 'marble')
+  assert.equal(setRoomFloor(p, { x: 900, y: 900 }, { tex: 'tile', color: '#000000' }), p, '집 밖은 무시')
+  p = setRoomFloor(p, L, null)
+  assert.equal(p.roomFloors, undefined, '되돌리면 칸이 사라진다')
+  assert.ok(roomAt(twoRooms(), L)?.area! > 3)
+})
+
+test('방 바닥 판: 그 방만 덮고 벽 너머로 넘지 않는다', () => {
+  const p = twoRooms()
+  const li = roomIndexAt(p, { x: 100, y: 150 })
+  const rects = roomRects(p, li)
+  assert.ok(rects.length >= 1)
+  const area = rects.reduce((s, r) => s + (r.x1 - r.x0) * (r.y1 - r.y0), 0) / 10000
+  assert.ok(area > 1.8 * 2.9 * 0.95 && area < 2.0 * 3.0 * 1.15, `넓이 ${area}`)
+  const minX = Math.min(...rects.map((r) => r.x0)), maxX = Math.max(...rects.map((r) => r.x1))
+  const minY = Math.min(...rects.map((r) => r.y0)), maxY = Math.max(...rects.map((r) => r.y1))
+  const t = p.walls[0].thickness / 2
+  assert.ok(minX <= t + 0.5 && minX >= -t, `왼쪽 벽 면까지 빈틈 없음 ${minX}`)
+  assert.ok(maxX >= 200 - t - 0.5 && maxX <= 200 + t, `가운데 벽을 넘지 않음 ${maxX}`)
+  assert.ok(minY <= t + 0.5 && maxY >= 300 - t - 0.5)
+})
+
+test('방 바닥: 저장·불러오기, 이상한 값은 버린다', () => {
+  const p = setRoomFloor(twoRooms(), { x: 100, y: 150 }, { tex: 'carpet', color: '#aa3344' })
+  const back = P.fromPlanFile(JSON.parse(JSON.stringify(P.toPlanFile(p))))
+  assert.deepEqual(back.roomFloors, [{ at: { x: 100, y: 150 }, tex: 'carpet', color: '#aa3344' }])
+  const bad = P.fromPlanFile({ format: 'skela-interior-plan', version: 1, plan: { ...p, roomFloors: [{ at: { x: 1, y: 1 }, tex: 'brick', color: '#000000' }, { at: 'x', tex: 'tile', color: '#000000' }, { at: { x: 1, y: 1 }, tex: 'tile', color: 'red' }] } })
+  assert.equal(bad.roomFloors, undefined)
+})
+
+test('그리기: 바꾼 방 위에만 판이 하나 생기고, 누르면 바닥으로 잡힌다', () => {
+  const p = setRoomFloor(twoRooms(), { x: 100, y: 150 }, { tex: 'tile', color: '#cccccc' })
+  const g = new THREE.Group()
+  addBoxes(g, p, buildBoxesV2(p), 0, false, undefined, undefined, false, true)
+  const plates = g.children.filter((o) => o.userData.roomFloor !== undefined) as THREE.Mesh[]
+  assert.equal(plates.length, 1)
+  assert.equal(plates[0].userData.ref.kind, 'floor')
+  assert.ok(plates[0].position.y > 0 && plates[0].position.y < 1, '층 바닥 바로 위')
+  const box = new THREE.Box3().setFromObject(plates[0])
+  assert.ok(box.max.x <= 210 && box.min.x >= -10, '왼쪽 방 안')
+  assert.equal((plates[0].material as THREE.MeshStandardMaterial).color.getHexString(), 'cccccc')
+  assert.equal(roomFloorMap(p).size, 1)
+  // 내보내기 선화(matFor)에는 판을 넣지 않는다
+  const g2 = new THREE.Group()
+  addBoxes(g2, p, buildBoxesV2(p), 0, false, () => new THREE.MeshBasicMaterial())
+  assert.equal(g2.children.filter((o) => o.userData.roomFloor !== undefined).length, 0)
+})
+
+test('방 바닥 색: 직접 안 고른 색은 재질에 맞춰 바뀌고, 직접 고른 색은 그대로', async () => {
+  const { colorForTex } = await import('../src/interior/v2/roomFloors.ts')
+  const { FLOOR_SUGGEST } = await import('../src/interior/v2/surfaces.ts')
+  const p = twoRooms()
+  assert.equal(colorForTex(p, { tex: 'wood', color: p.floorColor }, 'tile'), FLOOR_SUGGEST.tile, '층 바닥색 → 타일 추천색')
+  assert.equal(colorForTex(p, { tex: 'tile', color: FLOOR_SUGGEST.tile }, 'marble'), FLOOR_SUGGEST.marble, '추천색 → 새 추천색')
+  assert.equal(colorForTex(p, { tex: 'tile', color: '#123456' }, 'marble'), '#123456', '직접 고른 색은 그대로')
+})

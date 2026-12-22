@@ -9,6 +9,8 @@ import { isOutside } from '../house.ts'
 import { dressModels } from './models.ts'
 import { floorTexOf, wallTexOf, TEX_INFO, type WallTex } from '../surfaces.ts'
 import { setSurfaceUV, surfaceMaterial } from './surfaceTex.ts'
+import { roomRects, type Rect } from '../cad.ts'
+import { roomFloorMap } from '../roomFloors.ts'
 
 export type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
@@ -114,11 +116,44 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
     }
     target.add(mesh)
   }
+  // 방마다 다른 바닥: 층 바닥 바로 위에 그 방 모양 판을 얹는다 (화면용만. 선화 내보내기는 층 바닥 그대로)
+  if (!matFor) {
+    let k = 0
+    for (const [idx, rf] of roomFloorMap(p)) {
+      const geo = rectsGeometry(roomRects(p, idx))
+      if (!geo) continue
+      const tex = textures ? rf.tex : 'plain'
+      if (tex !== 'plain') setSurfaceUV(geo, TEX_INFO[tex].size)
+      const m = new THREE.Mesh(geo, textures ? surfaceMaterial(rf.tex, false, rf.color) : new THREE.MeshStandardMaterial({ color: rf.color, roughness: 0.85 }))
+      m.position.y = elev + 0.15 + (k++ % 5) * 0.03 // 옆 방 판과 겹치는 문턱에서 깜빡이지 않게 높이를 조금씩 다르게
+      m.receiveShadow = true
+      m.userData.ref = { kind: 'floor', id: 'floor' } satisfies Ref
+      m.userData.roomFloor = idx
+      target.add(m)
+    }
+  }
   if (models) {
     const mm = dressModels(groups, p, matFor && ((color) => matFor({ kind: 'furniture', id: 'model', color, cx: 0, cy: 0, cz: 0, w: 1, h: 1, d: 1, rotDeg: 0 })))
     return { meshes: [...meshes.filter((m) => m.visible), ...mm], furn, fades, solids, doors }
   }
   return { meshes, furn, fades, solids, doors }
+}
+
+// 바닥 네모들 → 위를 보는 판 하나 (y = 0, 세계 좌표 cm)
+export function rectsGeometry(rects: Rect[]): THREE.BufferGeometry | null {
+  if (!rects.length) return null
+  const pos: number[] = [], nor: number[] = [], idx: number[] = []
+  for (const r of rects) {
+    const i = pos.length / 3
+    pos.push(r.x0, 0, r.y0, r.x0, 0, r.y1, r.x1, 0, r.y1, r.x1, 0, r.y0)
+    nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0)
+    idx.push(i, i + 1, i + 2, i, i + 2, i + 3)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setIndex(idx)
+  return g
 }
 
 // 벽을 흐리게·투명하게 할 때 바깥 겉면도 같이 맞춘다

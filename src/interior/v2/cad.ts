@@ -174,6 +174,35 @@ export function roomIndexAt(plan: P.Plan, p: P.Vec): number {
   return r.label[iy * r.nx + ix]
 }
 
+// 방 하나의 바닥을 네모 여러 개로 (cm). 같은 줄의 칸을 이어 붙이고, 같은 폭으로 이어지는 줄은 하나로 합친다.
+// 칸 가운데가 벽 안에 들면 벽 칸이라, 벽 면까지 빈틈이 없게 네모를 반 칸씩 넓힌다 (넓힌 곳은 벽 밑에 숨는다)
+export type Rect = { x0: number; y0: number; x1: number; y1: number }
+export function roomRects(plan: P.Plan, idx: number): Rect[] {
+  const r = raster(plan)
+  if (!r || idx < 0) return []
+  const { nx, ny, cs, label } = r
+  const out: Rect[] = []
+  let open = new Map<string, { a: number; b: number; y0: number }>()
+  const close = (k: { a: number; b: number; y0: number }, y1: number) => out.push({ x0: r.x0 + k.a * cs - cs / 2, x1: r.x0 + (k.b + 1) * cs + cs / 2, y0: r.y0 + k.y0 * cs - cs / 2, y1: r.y0 + y1 * cs + cs / 2 })
+  for (let iy = 0; iy <= ny; iy++) {
+    const next = new Map<string, { a: number; b: number; y0: number }>()
+    if (iy < ny) {
+      let ix = 0
+      while (ix < nx) {
+        if (label[iy * nx + ix] !== idx) { ix++; continue }
+        const a = ix
+        while (ix + 1 < nx && label[iy * nx + ix + 1] === idx) ix++
+        const key = `${a},${ix}`
+        next.set(key, open.get(key) ?? { a, b: ix, y0: iy })
+        ix++
+      }
+    }
+    for (const [key, k] of open) if (!next.has(key)) close(k, iy)
+    open = next
+  }
+  return out
+}
+
 /* ───── 축선: 가로·세로 벽의 중심선 자리 (가까운 것은 하나로) ───── */
 export function axisLines(plan: P.Plan): { xs: number[]; ys: number[] } {
   const xs: number[] = [], ys: number[] = []

@@ -17,7 +17,8 @@ import { openFile } from './fileDialog.ts'
 import { endRoom, endWall, renderHint, roomKey, setTool } from './input.ts'
 import { toggleQuick } from './housingUi.ts'
 import { cancelDraft, draftStart, hasDraft, typedKey } from './cadView.ts'
-import { camById, commit, commitProject, findSel, redo, select, switchFloor, undo } from './store.ts'
+import { camById, commit, commitProject, findSel, redo, roomSelPoint, select, switchFloor, undo } from './store.ts'
+import { colorForTex, roomAt, roomFloorOf, setRoomFloor } from '../roomFloors.ts'
 import { fit, setView } from './view.ts'
 import { attachGizmo, isLocked, normDeg, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
@@ -67,6 +68,12 @@ export function act(a: string) {
       return
     }
     if (a === 'camexport') { openExport('image', c.id); return }
+    return
+  }
+  if (s.kind === 'room') {
+    // 방 바닥: 지우기·되돌리기 모두 "층 바닥과 같게"
+    const at = roomSelPoint(s.id)
+    if (at && (a === 'roomreset' || a === 'del')) commit(setRoomFloor(S.plan, at, null))
     return
   }
   if (a === 'del') {
@@ -120,6 +127,14 @@ export function onField(id: string, raw: string, checked: boolean) {
   if (id === 'pj-roofc') return commitProject({ ...S.project, roof: { kind: S.project.roof?.kind ?? 'gable', color: raw } })
   const s = S.sel
   if (!s) return
+  if (s.kind === 'room') {
+    const at = roomSelPoint(s.id), r = at && roomAt(S.plan, at)
+    if (!at || !r) return
+    const cur = roomFloorOf(S.plan, r.idx)
+    if (id === 'r-tex') return commit(setRoomFloor(S.plan, at, raw === 'same' ? null : isFloorTex(raw) ? { tex: raw, color: colorForTex(S.plan, cur, raw) } : { tex: cur.tex, color: cur.color }))
+    if (id === 'r-color' && /^#[0-9a-f]{6}$/i.test(raw)) return commit(setRoomFloor(S.plan, at, { tex: cur.tex, color: raw }))
+    return
+  }
   if (s.kind === 'camera') {
     const c = camById(s.id)
     if (!c) return

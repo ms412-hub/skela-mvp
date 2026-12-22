@@ -15,6 +15,7 @@ import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
 import { FLOOR_TEX, WALL_TEX, floorTexOf, wallTexOf, exteriorTexOf } from '../surfaces.ts'
 import { modelsOn } from './models.ts'
+import { roomFloorOf } from '../roomFloors.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
 import { annoLabel, syncCad } from './cadView.ts'
 import { syncHousing } from './housingUi.ts'
@@ -119,6 +120,18 @@ export function renderInspector() {
       <h2>속성</h2><p class="rs-title">${esc(annoLabel(a))}</p><p class="rs-sub">도면 표시 · 평면과 CAD 도면에만 보여요</p>
       <div class="rs-fields">${fields}</div>
       <div class="rs-row"><button class="rs-btn danger" data-act="del">삭제</button></div></section>`
+  } else if (S.sel?.kind === 'room' && cur) {
+    const r = cur as { idx: number; name: string; area: number }
+    const rf = roomFloorOf(S.plan, r.idx)
+    el.innerHTML = `<section class="rs-sec">
+      <h2>방 바닥</h2><p class="rs-title">${esc(r.name)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 약 ${r.area.toFixed(1)} m²</p>
+      <div class="rs-fields">
+        <div class="rs-field"><label for="r-tex">바닥 재질</label><select id="r-tex">${opt('same', '층 바닥과 같게', rf.own ? rf.tex : 'same')}${FLOOR_TEX.map((t) => opt(t.id, t.label, rf.own ? rf.tex : '')).join('')}</select></div>
+        <div class="rs-field"><label for="r-color">바닥색</label><input type="color" id="r-color" value="${rf.color}" /></div>
+      </div>
+      <p class="rs-note">${rf.own ? '이 방만 따로 바닥을 정했어요.' : `지금은 층 바닥(${FLOOR_TEX.find((t) => t.id === rf.tex)?.label ?? ''})과 같아요. 바꾸면 <b>이 방만</b> 달라져요.`}${modelsOn(S.detail) ? '' : ' 무늬는 가구 모양 <b>보통</b>에서 보여요.'}</p>
+      ${rf.own ? '<div class="rs-row"><button class="rs-btn" data-act="roomreset">층 바닥과 같게 되돌리기</button></div>' : ''}
+    </section>`
   } else if (S.sel?.kind === 'opening' && cur) {
     const o = cur as Opening
     el.innerHTML = `<section class="rs-sec">
@@ -145,6 +158,7 @@ export function renderInspector() {
         <div class="rs-field"><label for="pj-roof">지붕</label><select id="pj-roof">${ROOF_KINDS.map((r) => opt(r.id, r.label, S.project.roof?.kind ?? 'none')).join('')}</select></div>
         <div class="rs-field"><label for="pj-roofc">지붕색</label><input type="color" id="pj-roofc" value="${S.project.roof?.color ?? '#6b4a3a'}" ${(S.project.roof?.kind ?? 'none') === 'none' ? 'disabled' : ''} /></div>
       </div>
+      <p class="rs-note">방마다 바닥을 다르게 하려면 3D·평면에서 그 방 <b>바닥을 눌러</b> 고르세요.</p>
       <p class="rs-note">지붕은 <b>쌓아 보기</b>와 걷기에서 집 밖으로 나갔을 때 보여요.</p>
       ${modelsOn(S.detail) ? '' : '<p class="rs-note" id="rs-texnote">재질 무늬는 가구 모양 <b>보통</b>에서 보여요. 지금은 <b>간단</b>이라 색만 칠해져요.</p>'}
       <div class="rs-stat"><span>이 층 바깥 크기</span><b>${((b.x1 - b.x0) / 100).toFixed(1)} × ${((b.y1 - b.y0) / 100).toFixed(1)} m</b></div>

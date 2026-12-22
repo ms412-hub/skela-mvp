@@ -21,6 +21,7 @@ import { pickClick, pickHint } from './drawingsUi.ts'
 import { closeFurnMenu, openFurnMenu } from './furnMenu.ts'
 import { annoClick, annoHint, annoMove, cancelDraft, isAnnoTool, pickAnno } from './cadView.ts'
 import { addRoom, parseSize, roomEdges } from '../housing.ts'
+import { roomIndexAt } from '../cad.ts'
 
 /* ───── 입력 ───── */
 export const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
@@ -220,7 +221,13 @@ export function onClick(e: PointerEvent) {
   }
   if (pickAnno(e)) return
   const ref = pick(e, true)
-  select(ref && ref.kind !== 'floor' ? (ref as NonNullable<Sel>) : null)
+  if (ref?.kind === 'floor') {
+    // 바닥을 누르면 그 방을 고른다 (방마다 바닥 재질). 집 밖·벽 위면 선택 해제
+    const g = groundPoint(e)
+    select(g && roomIndexAt(S.plan, g) >= 0 ? { kind: 'room', id: `${Math.round(g.x)},${Math.round(g.y)}` } : null)
+    return
+  }
+  select(ref ? (ref as NonNullable<Sel>) : null)
 }
 // 벽 그리기에서 점 하나 (마우스 또는 숫자로 친 길이)
 export function wallTo(p: Vec, e?: PointerEvent) {

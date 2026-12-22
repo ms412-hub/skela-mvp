@@ -10,12 +10,13 @@ import { S } from './state.ts'
 import { MOVE_SNAP } from './config.ts'
 import { cssVar, toast } from './dom.ts'
 import { addLights, aimSun, disposeGroup } from './threeUtil.ts'
-import { addBoxes } from './sceneBoxes.ts'
+import { addBoxes, rectsGeometry } from './sceneBoxes.ts'
+import { roomIndexAt, roomRects } from '../cad.ts'
 import { exteriorTexOf } from '../surfaces.ts'
 import { viewEl } from './elements.ts'
 import { activeOrbit, setWallBlend } from './view.ts'
 import { updateCamHelpers } from './cameras.ts'
-import { commit } from './store.ts'
+import { commit, roomSelPoint } from './store.ts'
 import { wallsToFloorGap } from '../house.ts'
 import { buildRoof } from './roofMesh.ts'
 import { isFree, snapToWall, walkSolids } from '../placement.ts'
@@ -211,7 +212,20 @@ export function applyHighlight() {
   })
   ;(selBox.material as THREE.LineBasicMaterial).color.copy(accent)
   selBox.visible = selTargets.length > 0
+  // 고른 방: 방 바닥 모양에 옅은 강조색을 덮는다
+  roomHi.geometry.dispose()
+  const at = editing && !S.stack && S.sel?.kind === 'room' ? roomSelPoint(S.sel.id) : null
+  const idx = at ? roomIndexAt(S.plan, at) : -1
+  const geo = idx >= 0 ? rectsGeometry(roomRects(S.plan, idx)) : null
+  roomHi.geometry = geo ?? new THREE.BufferGeometry()
+  ;(roomHi.material as THREE.MeshBasicMaterial).color.copy(accent)
+  roomHi.visible = !!geo
 }
+const roomHi = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.22, depthWrite: false }))
+roomHi.position.y = 0.6
+roomHi.renderOrder = 998
+roomHi.visible = false
+scene.add(roomHi)
 
 export const isLocked = (id: string) => (S.plan.furniture.find((f) => f.id === id) as FurnitureV2 | undefined)?.locked === true
 export function attachGizmo() {
