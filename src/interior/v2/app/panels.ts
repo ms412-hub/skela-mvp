@@ -13,9 +13,10 @@ import { findSel, floorName, hist } from './store.ts'
 import { root, viewEl } from './elements.ts'
 import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
-import { FLOOR_TEX, WALL_TEX, floorTexOf, wallTexOf, exteriorTexOf } from '../surfaces.ts'
+import { FLOOR_TEX, WALL_TEX, floorTexOf, wallTexOf, exteriorTexOf, type SurfaceTex } from '../surfaces.ts'
+import { swatchUrl } from './surfaceTex.ts'
 import { modelsOn } from './models.ts'
-import { roomFloorOf } from '../roomFloors.ts'
+import { colorForTex, roomFloorOf } from '../roomFloors.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
 import { annoLabel, syncCad } from './cadView.ts'
 import { syncHousing } from './housingUi.ts'
@@ -53,6 +54,15 @@ export function renderTree() {
   $('rs-tree').innerHTML = `<li class="grp">가구 ${S.plan.furniture.length}</li>${furn || '<li class="rs-note">가구 넣기에서 골라 넣어요.</li>'}<li class="grp">벽 ${S.plan.walls.length}</li>${walls}<li class="grp">문 · 창문 ${S.plan.openings.length}</li>${ops}`
 }
 
+
+// 재질 고르기: 무늬 그림 버튼 묶음. 누르면 onField(field, 값)과 같다 (actions.ts의 data-sw)
+function swatches(field: string, label: string, items: { id: string; label: string; tex: SurfaceTex; color: string }[], cur: string, wall: boolean): string {
+  return `<div class="rs-field wide"><span class="rs-sw-lb" id="${field}-lb">${label}</span><div class="rs-swatches" role="radiogroup" aria-labelledby="${field}-lb">${items.map((t) => {
+    const url = swatchUrl(t.tex, wall, t.color)
+    const on = t.id === cur
+    return `<button type="button" class="rs-sw" role="radio" aria-checked="${on}" data-sw="${field}" data-val="${t.id}" title="${esc(t.label)}"><span class="rs-sw-img" style="background-color:${t.color};${url ? `background-image:url(${url})` : ''}"></span><span class="rs-sw-name">${esc(t.label)}</span></button>`
+  }).join('')}</div></div>`
+}
 
 export function renderInspector() {
   const el = $('rs-right')
@@ -126,7 +136,7 @@ export function renderInspector() {
     el.innerHTML = `<section class="rs-sec">
       <h2>방 바닥</h2><p class="rs-title">${esc(r.name)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 약 ${r.area.toFixed(1)} m²</p>
       <div class="rs-fields">
-        <div class="rs-field"><label for="r-tex">바닥 재질</label><select id="r-tex">${opt('same', '층 바닥과 같게', rf.own ? rf.tex : 'same')}${FLOOR_TEX.map((t) => opt(t.id, t.label, rf.own ? rf.tex : '')).join('')}</select></div>
+        ${swatches('r-tex', '바닥 재질', [{ id: 'same', label: '층 바닥과 같게', tex: floorTexOf(S.plan), color: S.plan.floorColor }, ...FLOOR_TEX.map((t) => ({ ...t, tex: t.id, color: colorForTex(S.plan, rf, t.id) }))], rf.own ? rf.tex : 'same', false)}
         <div class="rs-field"><label for="r-color">바닥색</label><input type="color" id="r-color" value="${rf.color}" /></div>
       </div>
       <p class="rs-note">${rf.own ? '이 방만 따로 바닥을 정했어요.' : `지금은 층 바닥(${FLOOR_TEX.find((t) => t.id === rf.tex)?.label ?? ''})과 같아요. 바꾸면 <b>이 방만</b> 달라져요.`}${modelsOn(S.detail) ? '' : ' 무늬는 가구 모양 <b>보통</b>에서 보여요.'}</p>
@@ -149,11 +159,11 @@ export function renderInspector() {
         <div class="rs-field wide"><label for="pj-name">프로젝트 이름</label><input type="text" id="pj-name" value="${esc(S.project.name)}" /></div>
         <div class="rs-field"><label for="fl-name">이 층 이름</label><input type="text" id="fl-name" value="${esc(fl.name)}" /></div>
         ${num('pj-gap', '층 간격 (cm)', S.project.floorGap, 'min="200" step="10"')}
-        <div class="rs-field"><label for="p-floortex">바닥 재질</label><select id="p-floortex">${FLOOR_TEX.map((t) => opt(t.id, t.label, floorTexOf(S.plan))).join('')}</select></div>
+        ${swatches('p-floortex', '바닥 재질 (이 층)', FLOOR_TEX.map((t) => ({ ...t, tex: t.id, color: S.plan.floorColor })), floorTexOf(S.plan), false)}
         <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
-        <div class="rs-field"><label for="p-walltex">벽 재질 (이 층 실내)</label><select id="p-walltex">${WALL_TEX.map((t) => opt(t.id, t.label, wallTexOf(S.plan))).join('')}</select></div>
+        ${swatches('p-walltex', '벽 재질 (이 층 실내)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: S.plan.wallColor })), wallTexOf(S.plan), true)}
         <div class="rs-field"><label for="p-wall">벽색 (이 층 실내)</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
-        <div class="rs-field"><label for="pj-exttex">바깥벽 재질 (집 전체)</label><select id="pj-exttex">${WALL_TEX.map((t) => opt(t.id, t.label, exteriorTexOf(S.project))).join('')}</select></div>
+        ${swatches('pj-exttex', '바깥벽 재질 (집 전체)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: PR.exteriorColor(S.project) })), exteriorTexOf(S.project), true)}
         <div class="rs-field"><label for="pj-ext">바깥벽색 (집 전체)</label><input type="color" id="pj-ext" value="${PR.exteriorColor(S.project)}" /></div>
         <div class="rs-field"><label for="pj-roof">지붕</label><select id="pj-roof">${ROOF_KINDS.map((r) => opt(r.id, r.label, S.project.roof?.kind ?? 'none')).join('')}</select></div>
         <div class="rs-field"><label for="pj-roofc">지붕색</label><input type="color" id="pj-roofc" value="${S.project.roof?.color ?? '#6b4a3a'}" ${(S.project.roof?.kind ?? 'none') === 'none' ? 'disabled' : ''} /></div>

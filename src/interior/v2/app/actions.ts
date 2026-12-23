@@ -233,6 +233,7 @@ export function initActions() {
       setTool('select')
       select({ kind: kind as NonNullable<Sel>['kind'], id })
     }
+    else if (d.sw && d.val) onField(d.sw, d.val, false) // 재질 그림 버튼
     else if (d.act) act(d.act)
     else if (t.id === 'rs-undo') undo()
     else if (t.id === 'rs-redo') redo()

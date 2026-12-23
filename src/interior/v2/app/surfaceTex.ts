@@ -204,3 +204,33 @@ export function setSurfaceUV(geo: THREE.BufferGeometry, size: number, ox = 0, oy
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
 }
+
+// 재질 고르기 버튼에 넣을 작은 그림 (data URL). 무늬를 실제 크기 비율로 잘라 고른 색을 곱한다. 못 만들면 '' (색 네모만)
+const swCache = new Map<string, string>()
+export function swatchUrl(kind: SurfaceTex, wall: boolean, color: string): string {
+  const key = `${kind}:${wall ? 1 : 0}:${color}`
+  const hit = swCache.get(key)
+  if (hit !== undefined) return hit
+  let url = ''
+  try {
+    const N = 96
+    const c = document.createElement('canvas'); c.width = c.height = N
+    const ctx = c.getContext('2d')!
+    // 그림 한 칸 = 약 120cm 넓이로 보이게: 무늬 한 장(size cm)이 차지할 몫만큼 잘라 그린다
+    const src = kind === 'plain' ? null : canvasFor(kind, wall && kind === 'wood')
+    if (src) {
+      const part = Math.min(1, 120 / TEX_INFO[kind].size)
+      if (part >= 1) { const n = Math.ceil(1 / part); for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ctx.drawImage(src, (i * N) / n, (j * N) / n, N / n, N / n) }
+      else ctx.drawImage(src, 0, 0, S * part, S * part, 0, 0, N, N)
+      // 작은 그림에서는 줄눈·결이 흐려 보여서, 무늬를 한 번 더 곱해 진하게 한다
+      ctx.globalCompositeOperation = 'multiply'; ctx.drawImage(c, 0, 0)
+      // 타일 줄눈은 작게 줄이면 사라지므로 이 크기에 맞게 다시 긋는다 (타일 2×2장)
+      if (kind === 'tile') { ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(120,120,120,0.9)'; for (const v of [0, N / 2 - 1, N - 2]) { ctx.fillRect(v, 0, 2, N); ctx.fillRect(0, v, N, 2) } }
+    } else { ctx.fillStyle = '#ebebeb'; ctx.fillRect(0, 0, N, N) }
+    ctx.globalCompositeOperation = 'multiply'
+    ctx.fillStyle = color; ctx.fillRect(0, 0, N, N)
+    url = c.toDataURL('image/png')
+  } catch { url = '' }
+  swCache.set(key, url)
+  return url
+}
