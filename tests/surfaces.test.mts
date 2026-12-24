@@ -186,3 +186,62 @@ test('방 바닥 색: 직접 안 고른 색은 재질에 맞춰 바뀌고, 직�
   assert.equal(colorForTex(p, { tex: 'tile', color: FLOOR_SUGGEST.tile }, 'marble'), FLOOR_SUGGEST.marble, '추천색 → 새 추천색')
   assert.equal(colorForTex(p, { tex: 'tile', color: '#123456' }, 'marble'), '#123456', '직접 고른 색은 그대로')
 })
+
+/* ───── 방마다 다른 벽 ───── */
+test('방 벽: 한 방만 바꾸고, 저장·불러오기, 되돌리기', async () => {
+  const { setRoomWall, roomWallOf, colorForWallTex } = await import('../src/interior/v2/roomFloors.ts')
+  const { WALL_SUGGEST } = await import('../src/interior/v2/surfaces.ts')
+  let p = twoRooms()
+  const L = { x: 100, y: 150 }, li = roomIndexAt(p, L), ri = roomIndexAt(p, { x: 300, y: 150 })
+  p = setRoomWall(p, L, { tex: 'brick', color: WALL_SUGGEST.brick })
+  assert.deepEqual(roomWallOf(p, li), { tex: 'brick', color: WALL_SUGGEST.brick, own: true })
+  assert.equal(roomWallOf(p, ri).own, false)
+  const back = P.fromPlanFile(JSON.parse(JSON.stringify(P.toPlanFile(p))))
+  assert.equal(back.roomWalls?.[0].tex, 'brick')
+  const bad = P.fromPlanFile({ format: 'skela-interior-plan', version: 1, plan: { ...p, roomWalls: [{ at: { x: 1, y: 1 }, tex: 'carpet', color: '#000000' }] } })
+  assert.equal(bad.roomWalls, undefined, '바닥 재질은 벽에 못 쓴다')
+  assert.equal(setRoomWall(p, L, null).roomWalls, undefined)
+  assert.equal(colorForWallTex(p, { tex: 'plain', color: p.wallColor }, 'wood'), WALL_SUGGEST.wood)
+  assert.equal(colorForWallTex(p, { tex: 'brick', color: '#123456' }, 'wood'), '#123456')
+})
+
+test('벽 면 나누기: 가운데 벽은 양쪽이 다른 방, 바깥벽은 안쪽만, 두 방에 닿는 벽은 둘로 나뉜다', async () => {
+  const { wallSideRuns } = await import('../src/interior/v2/roomFloors.ts')
+  const p = twoRooms()
+  const li = roomIndexAt(p, { x: 100, y: 150 }), ri = roomIndexAt(p, { x: 300, y: 150 })
+  const boxes = buildBoxesV2(p).filter((b) => b.kind === 'wall')
+  // 위쪽 바깥벽(0,0)→(400,0): 안쪽(+z, 아래)은 왼쪽 방 → 오른쪽 방, 바깥쪽(-z)은 없음
+  const top = boxes.find((b) => b.id.startsWith(p.walls[0].id))!
+  const inner = wallSideRuns(p, top, 1)
+  assert.deepEqual(inner.map((r) => r.idx), [li, ri])
+  assert.ok(Math.abs(inner[0].s0 + top.w / 2) < 1e-6 && Math.abs(inner[1].s1 - top.w / 2) < 1e-6, '양 끝까지 빈틈 없음')
+  const cut = inner[0].s1 + top.cx // 나뉘는 자리(세계 x)
+  assert.ok(cut > 190 && cut < 210, `가운데 벽 자리에서 나뉨 ${cut}`)
+  assert.deepEqual(wallSideRuns(p, top, -1), [])
+  // 가운데 벽 조각 하나: 양쪽이 서로 다른 방
+  const mid = boxes.find((b) => b.id.startsWith(p.walls[4].id))!
+  const s1 = wallSideRuns(p, mid, 1).map((r) => r.idx), s2 = wallSideRuns(p, mid, -1).map((r) => r.idx)
+  assert.equal(s1.length, 1); assert.equal(s2.length, 1)
+  assert.deepEqual(new Set([s1[0], s2[0]]), new Set([li, ri]))
+})
+
+test('그리기: 바꾼 방 쪽 벽 면에만 겉면이 붙는다', async () => {
+  const { setRoomWall } = await import('../src/interior/v2/roomFloors.ts')
+  const p = setRoomWall(twoRooms(), { x: 100, y: 150 }, { tex: 'brick', color: '#b8694c' })
+  const g = new THREE.Group()
+  addBoxes(g, p, buildBoxesV2(p), 0, false, undefined, { color: '#ffffff' }, false, true)
+  const skins: THREE.Mesh[] = []
+  g.traverse((o) => { if (o.userData.roomWall !== undefined) skins.push(o as THREE.Mesh) })
+  assert.ok(skins.length >= 5, `왼쪽 방 벽 면들 ${skins.length}`)
+  const li = roomIndexAt(p, { x: 100, y: 150 })
+  for (const s of skins) {
+    assert.equal(s.userData.roomWall, li)
+    const c = new THREE.Vector3(); s.getWorldPosition(c)
+    assert.ok(c.x < 205, `왼쪽 방 쪽에만 ${c.x.toFixed(1)}`)
+    assert.ok(s.userData.skin, '벽 흐림 때 같이 흐려진다')
+  }
+  // 바깥 겉면은 그대로 있다
+  let ext = 0
+  g.traverse((o) => { if (o.userData.skin && o.userData.roomWall === undefined) ext++ })
+  assert.ok(ext >= 4)
+})

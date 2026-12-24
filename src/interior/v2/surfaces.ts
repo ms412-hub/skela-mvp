@@ -16,6 +16,8 @@ export const WALL_TEX: { id: WallTex; label: string }[] = [
 // 방 하나만 다른 바닥: 방 안의 한 점(at, cm)으로 방을 가리킨다 (방에는 따로 이름표가 없어서). 벽을 고쳐 그 점이 방 밖이 되면 안 쓰인다
 export type RoomFloor = { at: { x: number; y: number }; tex: FloorTex; color: string }
 export const MAX_ROOM_FLOORS = 64
+// 방 하나만 다른 벽 (그 방을 둘러싼 벽의 안쪽 면에만). 가리키는 방법은 방 바닥과 같다
+export type RoomWall = { at: { x: number; y: number }; tex: WallTex; color: string }
 export const DEFAULT_FLOOR_TEX: FloorTex = 'wood'
 export const DEFAULT_WALL_TEX: WallTex = 'plain'
 
@@ -30,6 +32,9 @@ export const exteriorTexOf = (p: { exteriorTex?: unknown }): WallTex => (isWallT
 // 방 바닥 재질을 고를 때 같이 바꿔 주는 어울리는 색 (직접 고른 색은 그대로 둔다)
 export const FLOOR_SUGGEST: Record<FloorTex, string> = {
   wood: '#b58b5a', tile: '#dcd8d0', marble: '#eeebe6', carpet: '#8d929c', concrete: '#b9b6af', plain: '#c9b9a0',
+}
+export const WALL_SUGGEST: Record<WallTex, string> = {
+  plain: '#efebe4', wallpaper: '#ebe4d6', brick: '#b8694c', wood: '#ad7f56', concrete: '#bdbab3', stone: '#aaa294',
 }
 // 무늬 한 장이 실제로 덮는 크기(cm)와 재질 느낌. plain은 무늬 없음
 export const TEX_INFO: Record<SurfaceTex, { size: number; rough: number; bump: number }> = {

@@ -18,7 +18,7 @@ import { endRoom, endWall, renderHint, roomKey, setTool } from './input.ts'
 import { toggleQuick } from './housingUi.ts'
 import { cancelDraft, draftStart, hasDraft, typedKey } from './cadView.ts'
 import { camById, commit, commitProject, findSel, redo, roomSelPoint, select, switchFloor, undo } from './store.ts'
-import { colorForTex, roomAt, roomFloorOf, setRoomFloor } from '../roomFloors.ts'
+import { colorForTex, colorForWallTex, roomAt, roomFloorOf, roomWallOf, setRoomFloor, setRoomWall } from '../roomFloors.ts'
 import { fit, setView } from './view.ts'
 import { attachGizmo, isLocked, normDeg, rebuild } from './scene.ts'
 import { renderPanels } from './panels.ts'
@@ -71,9 +71,12 @@ export function act(a: string) {
     return
   }
   if (s.kind === 'room') {
-    // 방 바닥: 지우기·되돌리기 모두 "층 바닥과 같게"
+    // 방 바닥·벽: 되돌리기는 하나씩, 지우기(Delete)는 둘 다 층과 같게
     const at = roomSelPoint(s.id)
-    if (at && (a === 'roomreset' || a === 'del')) commit(setRoomFloor(S.plan, at, null))
+    if (!at) return
+    if (a === 'roomreset') commit(setRoomFloor(S.plan, at, null))
+    if (a === 'roomwallreset') commit(setRoomWall(S.plan, at, null))
+    if (a === 'del') commit(setRoomWall(setRoomFloor(S.plan, at, null), at, null)) // 지우기: 바닥·벽 모두 층과 같게
     return
   }
   if (a === 'del') {
@@ -133,6 +136,9 @@ export function onField(id: string, raw: string, checked: boolean) {
     const cur = roomFloorOf(S.plan, r.idx)
     if (id === 'r-tex') return commit(setRoomFloor(S.plan, at, raw === 'same' ? null : isFloorTex(raw) ? { tex: raw, color: colorForTex(S.plan, cur, raw) } : { tex: cur.tex, color: cur.color }))
     if (id === 'r-color' && /^#[0-9a-f]{6}$/i.test(raw)) return commit(setRoomFloor(S.plan, at, { tex: cur.tex, color: raw }))
+    const cw = roomWallOf(S.plan, r.idx)
+    if (id === 'rw-tex') return commit(setRoomWall(S.plan, at, raw === 'same' ? null : isWallTex(raw) ? { tex: raw, color: colorForWallTex(S.plan, cw, raw) } : { tex: cw.tex, color: cw.color }))
+    if (id === 'rw-color' && /^#[0-9a-f]{6}$/i.test(raw)) return commit(setRoomWall(S.plan, at, { tex: cw.tex, color: raw }))
     return
   }
   if (s.kind === 'camera') {

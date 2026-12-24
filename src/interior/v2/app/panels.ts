@@ -16,7 +16,7 @@ import { ROOF_KINDS } from '../roof.ts'
 import { FLOOR_TEX, WALL_TEX, floorTexOf, wallTexOf, exteriorTexOf, type SurfaceTex } from '../surfaces.ts'
 import { swatchUrl } from './surfaceTex.ts'
 import { modelsOn } from './models.ts'
-import { colorForTex, roomFloorOf } from '../roomFloors.ts'
+import { colorForTex, colorForWallTex, roomFloorOf, roomWallOf } from '../roomFloors.ts'
 import { syncDrawingsUi } from './drawingsUi.ts'
 import { annoLabel, syncCad } from './cadView.ts'
 import { syncHousing } from './housingUi.ts'
@@ -133,6 +133,7 @@ export function renderInspector() {
   } else if (S.sel?.kind === 'room' && cur) {
     const r = cur as { idx: number; name: string; area: number }
     const rf = roomFloorOf(S.plan, r.idx)
+    const rw = roomWallOf(S.plan, r.idx)
     el.innerHTML = `<section class="rs-sec">
       <h2>방 바닥</h2><p class="rs-title">${esc(r.name)}</p><p class="rs-sub">${floorName(S.project.currentFloorId)} · 약 ${r.area.toFixed(1)} m²</p>
       <div class="rs-fields">
@@ -141,6 +142,15 @@ export function renderInspector() {
       </div>
       <p class="rs-note">${rf.own ? '이 방만 따로 바닥을 정했어요.' : `지금은 층 바닥(${FLOOR_TEX.find((t) => t.id === rf.tex)?.label ?? ''})과 같아요. 바꾸면 <b>이 방만</b> 달라져요.`}${modelsOn(S.detail) ? '' : ' 무늬는 가구 모양 <b>보통</b>에서 보여요.'}</p>
       ${rf.own ? '<div class="rs-row"><button class="rs-btn" data-act="roomreset">층 바닥과 같게 되돌리기</button></div>' : ''}
+    </section>
+    <section class="rs-sec">
+      <h2>방 벽</h2>
+      <div class="rs-fields">
+        ${swatches('rw-tex', '벽 재질 (이 방 쪽 면)', [{ id: 'same', label: '층 벽과 같게', tex: wallTexOf(S.plan), color: S.plan.wallColor }, ...WALL_TEX.map((t) => ({ ...t, tex: t.id, color: colorForWallTex(S.plan, rw, t.id) }))], rw.own ? rw.tex : 'same', true)}
+        <div class="rs-field"><label for="rw-color">벽색</label><input type="color" id="rw-color" value="${rw.color}" /></div>
+      </div>
+      <p class="rs-note">${rw.own ? '이 방 벽만 따로 정했어요. 옆 방 쪽 면은 그대로예요.' : '바꾸면 이 방을 둘러싼 벽의 <b>안쪽 면만</b> 달라져요. 옆 방·바깥 쪽 면은 그대로예요.'}</p>
+      ${rw.own ? '<div class="rs-row"><button class="rs-btn" data-act="roomwallreset">층 벽과 같게 되돌리기</button></div>' : ''}
     </section>`
   } else if (S.sel?.kind === 'opening' && cur) {
     const o = cur as Opening

@@ -7,10 +7,10 @@ import type { Ref } from './types.ts'
 import type { Solid } from '../arrival.ts'
 import { isOutside } from '../house.ts'
 import { dressModels } from './models.ts'
-import { floorTexOf, wallTexOf, TEX_INFO, type WallTex } from '../surfaces.ts'
+import { floorTexOf, wallTexOf, TEX_INFO, type RoomWall, type WallTex } from '../surfaces.ts'
 import { setSurfaceUV, surfaceMaterial } from './surfaceTex.ts'
 import { roomRects, type Rect } from '../cad.ts'
-import { roomFloorMap } from '../roomFloors.ts'
+import { roomFloorMap, roomWallMap, wallSideRuns } from '../roomFloors.ts'
 
 export type WallFade = { mesh: THREE.Mesh; wallId: string; px: number; pz: number; nx: number; nz: number; inside: number; faded: boolean }
 // 자동문: 문짝을 경첩(문 한쪽 끝) 축의 묶음(pivot)에 넣어 돌린다. 걷기 모드에서 가까이 가면 열린다
@@ -28,6 +28,7 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
   const cx = (b.x0 + b.x1) / 2, cz = (b.y0 + b.y1) / 2
   const groups = new Map<string, THREE.Group>()
   const meshes: THREE.Mesh[] = []
+  const roomWalls: Map<number, RoomWall> = matFor ? new Map() : roomWallMap(p)
   for (const box of boxes) {
     const glass = (box.opacity ?? 1) < 1
     // 벽·바닥 재질 무늬: "보통" 모양이고 화면용 재질(내보내기 선화 아님)일 때만. 무늬는 실제 cm 크기로 붙인다
@@ -104,6 +105,26 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
           skin.receiveShadow = true
           skin.userData.ref = mesh.userData.ref
           skin.userData.skin = true
+          mesh.add(skin)
+        }
+      }
+      // 방마다 다른 벽: 그 방에 닿는 벽 면에만 얇은 겉면을 붙인다 (한 벽이 여러 방에 닿으면 방마다 나눠서)
+      if (!matFor && roomWalls.size && box.kind === 'wall') {
+        const a = THREE.MathUtils.degToRad(box.rotDeg), along = box.cx * Math.cos(a) + box.cz * Math.sin(a)
+        for (const side of [1, -1] as const) for (const run of wallSideRuns(p, box, side)) {
+          const v = roomWalls.get(run.idx)
+          if (!v) continue
+          const len = run.s1 - run.s0, mid = (run.s0 + run.s1) / 2
+          const tex = textures ? v.tex : 'plain'
+          const sm = tex !== 'plain' ? surfaceMaterial(tex, true, v.color, { transparent: true, opacity: 1 }) : new THREE.MeshStandardMaterial({ color: v.color, roughness: 0.8, transparent: true, opacity: 1 })
+          const skin = new THREE.Mesh(new THREE.PlaneGeometry(len, box.h), sm)
+          if (tex !== 'plain') setSurfaceUV(skin.geometry, TEX_INFO[tex].size, along + mid, box.cy, 0, side < 0)
+          skin.position.set(mid, 0, side * (box.d / 2 + 0.35))
+          if (side < 0) skin.rotation.y = Math.PI
+          skin.receiveShadow = true
+          skin.userData.ref = mesh.userData.ref
+          skin.userData.skin = true
+          skin.userData.roomWall = run.idx
           mesh.add(skin)
         }
       }
