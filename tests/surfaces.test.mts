@@ -245,3 +245,12 @@ test('그리기: 바꾼 방 쪽 벽 면에만 겉면이 붙는다', async () => 
   g.traverse((o) => { if (o.userData.skin && o.userData.roomWall === undefined) ext++ })
   assert.ok(ext >= 4)
 })
+
+test('층 재질 고르기: 다른 재질이면 어울리는 색으로, 같은 재질이면 그대로', async () => {
+  const { pickSurface, WALL_SUGGEST, FLOOR_SUGGEST } = await import('../src/interior/v2/surfaces.ts')
+  assert.deepEqual(pickSurface({ tex: 'plain', color: '#efe9df' }, 'brick', WALL_SUGGEST), { tex: 'brick', color: WALL_SUGGEST.brick })
+  assert.deepEqual(pickSurface({ tex: 'wood', color: '#a7835f' }, 'marble', FLOOR_SUGGEST), { tex: 'marble', color: FLOOR_SUGGEST.marble })
+  assert.deepEqual(pickSurface({ tex: 'brick', color: '#123456' }, 'brick', WALL_SUGGEST), { tex: 'brick', color: '#123456' }, '같은 재질: 직접 고른 색 유지')
+  for (const t of WALL_TEX) assert.match(WALL_SUGGEST[t.id], /^#[0-9a-f]{6}$/)
+  for (const t of FLOOR_TEX) assert.match(FLOOR_SUGGEST[t.id], /^#[0-9a-f]{6}$/)
+})

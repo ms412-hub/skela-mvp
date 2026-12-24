@@ -13,7 +13,7 @@ import { findSel, floorName, hist } from './store.ts'
 import { root, viewEl } from './elements.ts'
 import { editable, renderHint } from './input.ts'
 import { ROOF_KINDS } from '../roof.ts'
-import { FLOOR_TEX, WALL_TEX, floorTexOf, wallTexOf, exteriorTexOf, type SurfaceTex } from '../surfaces.ts'
+import { FLOOR_TEX, WALL_TEX, FLOOR_SUGGEST, WALL_SUGGEST, floorTexOf, wallTexOf, exteriorTexOf, type SurfaceTex } from '../surfaces.ts'
 import { swatchUrl } from './surfaceTex.ts'
 import { modelsOn } from './models.ts'
 import { colorForTex, colorForWallTex, roomFloorOf, roomWallOf } from '../roomFloors.ts'
@@ -169,11 +169,11 @@ export function renderInspector() {
         <div class="rs-field wide"><label for="pj-name">프로젝트 이름</label><input type="text" id="pj-name" value="${esc(S.project.name)}" /></div>
         <div class="rs-field"><label for="fl-name">이 층 이름</label><input type="text" id="fl-name" value="${esc(fl.name)}" /></div>
         ${num('pj-gap', '층 간격 (cm)', S.project.floorGap, 'min="200" step="10"')}
-        ${swatches('p-floortex', '바닥 재질 (이 층)', FLOOR_TEX.map((t) => ({ ...t, tex: t.id, color: S.plan.floorColor })), floorTexOf(S.plan), false)}
+        ${swatches('p-floortex', '바닥 재질 (이 층)', FLOOR_TEX.map((t) => ({ ...t, tex: t.id, color: t.id === floorTexOf(S.plan) ? S.plan.floorColor : FLOOR_SUGGEST[t.id] })), floorTexOf(S.plan), false)}
         <div class="rs-field"><label for="p-floor">바닥색</label><input type="color" id="p-floor" value="${S.plan.floorColor}" /></div>
-        ${swatches('p-walltex', '벽 재질 (이 층 실내)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: S.plan.wallColor })), wallTexOf(S.plan), true)}
+        ${swatches('p-walltex', '벽 재질 (이 층 실내)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: t.id === wallTexOf(S.plan) ? S.plan.wallColor : WALL_SUGGEST[t.id] })), wallTexOf(S.plan), true)}
         <div class="rs-field"><label for="p-wall">벽색 (이 층 실내)</label><input type="color" id="p-wall" value="${S.plan.wallColor}" /></div>
-        ${swatches('pj-exttex', '바깥벽 재질 (집 전체)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: PR.exteriorColor(S.project) })), exteriorTexOf(S.project), true)}
+        ${swatches('pj-exttex', '바깥벽 재질 (집 전체)', WALL_TEX.map((t) => ({ ...t, tex: t.id, color: t.id === exteriorTexOf(S.project) ? PR.exteriorColor(S.project) : WALL_SUGGEST[t.id] })), exteriorTexOf(S.project), true)}
         <div class="rs-field"><label for="pj-ext">바깥벽색 (집 전체)</label><input type="color" id="pj-ext" value="${PR.exteriorColor(S.project)}" /></div>
         <div class="rs-field"><label for="pj-roof">지붕</label><select id="pj-roof">${ROOF_KINDS.map((r) => opt(r.id, r.label, S.project.roof?.kind ?? 'none')).join('')}</select></div>
         <div class="rs-field"><label for="pj-roofc">지붕색</label><input type="color" id="pj-roofc" value="${S.project.roof?.color ?? '#6b4a3a'}" ${(S.project.roof?.kind ?? 'none') === 'none' ? 'disabled' : ''} /></div>

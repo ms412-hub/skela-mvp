@@ -29,7 +29,8 @@ import { faceHouse, interact, keys, mouseLocked, padHeld, placeAtStairs, toggleF
 import type { RoofKind } from '../roof.ts'
 import { withoutExteriorDoors } from '../house.ts'
 import { alignToNeighbors, findFreeSpot } from '../placement.ts'
-import { isFloorTex, isWallTex } from '../surfaces.ts'
+import { isFloorTex, isWallTex, floorTexOf, wallTexOf, exteriorTexOf, pickSurface, FLOOR_SUGGEST, WALL_SUGGEST } from '../surfaces.ts'
+const TEX_COLOR_TIP = '재질에 어울리는 색으로 같이 바꿨어요. 색은 아래에서 다시 고를 수 있어요.'
 
 /* ───── 동작 ───── */
 export function addFurniture(type: string) {
@@ -123,9 +124,22 @@ export function onField(id: string, raw: string, checked: boolean) {
   if (id === 'p-floor') return commit({ ...S.plan, floorColor: raw })
   if (id === 'p-wall') return commit({ ...S.plan, wallColor: raw })
   if (id === 'pj-ext') return commitProject({ ...S.project, exteriorColor: raw })
-  if (id === 'p-floortex') return isFloorTex(raw) && commit({ ...S.plan, floorTex: raw })
-  if (id === 'p-walltex') return isWallTex(raw) && commit({ ...S.plan, wallTex: raw })
-  if (id === 'pj-exttex') return isWallTex(raw) && commitProject({ ...S.project, exteriorTex: raw })
+  // 재질을 바꾸면 어울리는 색도 같이 (같은 재질을 다시 누르면 그대로)
+  if (id === 'p-floortex' && isFloorTex(raw)) {
+    const cur = floorTexOf(S.plan); if (raw === cur) return
+    const v = pickSurface({ tex: cur, color: S.plan.floorColor }, raw, FLOOR_SUGGEST)
+    commit({ ...S.plan, floorTex: v.tex, floorColor: v.color }); toast(TEX_COLOR_TIP); return
+  }
+  if (id === 'p-walltex' && isWallTex(raw)) {
+    const cur = wallTexOf(S.plan); if (raw === cur) return
+    const v = pickSurface({ tex: cur, color: S.plan.wallColor }, raw, WALL_SUGGEST)
+    commit({ ...S.plan, wallTex: v.tex, wallColor: v.color }); toast(TEX_COLOR_TIP); return
+  }
+  if (id === 'pj-exttex' && isWallTex(raw)) {
+    const cur = exteriorTexOf(S.project); if (raw === cur) return
+    const v = pickSurface({ tex: cur, color: PR.exteriorColor(S.project) }, raw, WALL_SUGGEST)
+    commitProject({ ...S.project, exteriorTex: v.tex, exteriorColor: v.color }); toast(TEX_COLOR_TIP); return
+  }
   if (id === 'pj-roof') return commitProject({ ...S.project, roof: { kind: raw as RoofKind, color: S.project.roof?.color ?? '#6b4a3a' } })
   if (id === 'pj-roofc') return commitProject({ ...S.project, roof: { kind: S.project.roof?.kind ?? 'gable', color: raw } })
   const s = S.sel

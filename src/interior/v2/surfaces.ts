@@ -48,3 +48,9 @@ export const TEX_INFO: Record<SurfaceTex, { size: number; rough: number; bump: n
   brick: { size: 100, rough: 0.9, bump: 1.2 },
   stone: { size: 160, rough: 0.9, bump: 1.2 },
 }
+
+// 층 바닥·벽·바깥벽 재질을 고를 때 색: 다른 재질로 바꾸면 그 재질에 어울리는 색으로 같이 바꾼다 (같은 재질을 다시 누르면 그대로).
+// 직접 고른 색은 재질을 다시 바꾸기 전까지 그대로 남고, 되돌리기로 예전 색을 되살릴 수 있다
+export function pickSurface<T extends SurfaceTex>(cur: { tex: T; color: string }, tex: T, suggest: Record<T, string>): { tex: T; color: string } {
+  return tex === cur.tex ? cur : { tex, color: suggest[tex] }
+}
