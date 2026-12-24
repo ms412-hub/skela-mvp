@@ -16,11 +16,11 @@ const ICON: Record<TimeOfDay, string> = { morning: '🌅', day: '☀️', evenin
 export function todHtml(): string {
   return `<div class="rs-tod" id="rs-tod" role="group" aria-label="시간대 조명" hidden>${TIME_ORDER.map((t) => `<button data-tod="${t}" aria-pressed="false" title="${TIMES[t].label} 조명${TIMES[t].lamps ? ' (천장 조명이 켜져요)' : ''}">${ICON[t]} ${TIMES[t].label}</button>`).join('')}</div>`
 }
-// 3D·걷기 화면 오른쪽 위 "가구 모양" 칸 (시간대 칸 아래): 간단(모두 상자) · 보통(모델) · 고급(준비 중). 평면은 늘 상자라 숨긴다
+// 3D·걷기 화면 오른쪽 위 "가구 모양" 칸 (시간대 칸 아래): 간단(모두 상자) · 보통(모델) · 고급(직접 만든 고급 모양). 평면은 늘 상자라 숨긴다
 const DETAIL_TIP: Record<Detail, string> = {
   simple: '모든 가구를 상자로 (가볍고 빨라요)',
   normal: '가구를 Kenney 저폴리 모델로 (기본 가구도 비슷한 모델을 입혀요)',
-  high: '잘 만든 고급 모델 (준비 중이에요)',
+  high: '모서리가 둥글고 나무결·천·도자기 재질이 보이는 고급 모양',
 }
 export function detailHtml(): string {
   return `<div class="rs-tod rs-detail" id="rs-detail" role="group" aria-label="가구 모양" hidden><span class="rs-detail-lb" aria-hidden="true">가구 모양</span>${DETAILS.map((d) => `<button data-detail="${d}" aria-pressed="${S.detail === d}" title="${DETAIL_TIP[d]}"${DETAIL_READY[d] ? '' : ' disabled'}>${DETAIL_NAME[d]}</button>`).join('')}</div>`
@@ -123,7 +123,7 @@ export function setDetail(d: Detail) {
   document.querySelectorAll<HTMLButtonElement>('[data-detail]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.detail === d)))
   rebuild()
   renderPanels() // 재질 무늬 안내 문구
-  toast(d === 'simple' ? '가구를 모두 상자로, 벽·바닥은 색만 보여요. (충돌·도면은 원래 이 상자로 계산해요)' : '가구를 모델로, 벽·바닥은 재질 무늬로 보여요. (평면 화면은 그대로예요)')
+  toast(d === 'simple' ? '가구를 모두 상자로, 벽·바닥은 색만 보여요. (충돌·도면은 원래 이 상자로 계산해요)' : d === 'high' ? '기본 가구를 고급 모양으로 보여요. 모서리가 둥글고 나무결·천·도자기 재질이 보여요.' : '가구를 모델로, 벽·바닥은 재질 무늬로 보여요. (평면 화면은 그대로예요)')
 }
 
 /* 손님 부탁: 진행(걸어 봤는지·찍었는지)은 이 브라우저에만 기억 */

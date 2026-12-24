@@ -24,7 +24,8 @@ import { applySection } from './section.ts'
 import { syncUnderlay } from './underlay.ts'
 import { TIMES, sunOffset } from '../housing.ts'
 import { furnitureTypeV2 } from '../catalog2.ts'
-import { modelsOn } from './models.ts'
+import { modelLevel, modelsOn } from './models.ts'
+import { setHqEnvLevel } from './hqMaterials.ts'
 
 /* ───── three.js 편집 장면 ───── */
 export const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) // alpha: CAD 보기에서 뒤의 도면이 보이게
@@ -51,9 +52,29 @@ export const hemi = scene.children.find((o) => (o as THREE.HemisphereLight).isHe
 // 해 색·세기·방향과 하늘빛을 시간대에 맞춘다. 저녁·밤에는 천장 조명을 켠다
 // 밤에 켜지는 조명: 펜던트와 Kenney 조명(스탠드·천장등)
 export const isLamp = (type: string) => type === 'pendant' || (furnitureTypeV2(type)?.pack === 'kenney' && furnitureTypeV2(type)?.category === 'lighting')
+const HQ_ENV = { morning: 0.9, day: 1, evening: 0.6, night: 0.28 }
+// 켠 조명의 빛: 고급 모양은 전구만 환하게(갓은 은은하게), 그 밖의 모양은 전체를 은은하게
+export function lampGlow(g: THREE.Object3D, on: boolean) {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial | undefined
+    if (!m.isMesh || !mat?.emissive) return
+    const k = mat.userData.hqKind as string | undefined
+    mat.emissive.setHex(!on ? 0x000000 : k === 'glow' ? 0xffe6b0 : 0xffd08a)
+    mat.emissiveIntensity = !on ? 0 : k === 'glow' ? 1 : k ? 0.1 : 0.45
+  })
+}
+// 켠 TV의 화면 빛 (화면 색인 면만)
+export function tvGlow(g: THREE.Object3D, on: boolean) {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh, mat = m.material as THREE.MeshStandardMaterial | undefined
+    if (!m.isMesh || !mat?.emissive || mat.color.getHexString() !== '1d1f22') return
+    mat.emissive.setHex(on ? 0x5a8fc8 : 0x000000); mat.emissiveIntensity = on ? 0.35 : 0
+  })
+}
 export function applyLightTime() {
   const L = TIMES[lightTime()]
   hemi.color.setHex(L.hemiSky); hemi.groundColor.setHex(L.hemiGround); hemi.intensity = L.hemi
+  setHqEnvLevel(HQ_ENV[lightTime()], world) // 고급 재질에 비치는 빛도 시간대에 맞춘다 (밤에는 어둡게)
   sun.color.setHex(L.sunColor); sun.intensity = L.sun
   const size = sun.shadow.camera.right / 0.8, o = sunOffset(lightTime(), size), t = sun.target.position
   sun.position.set(t.x + o.x, t.y + o.y, t.z + o.z)
@@ -65,7 +86,7 @@ export function applyLightTime() {
     const f = S.plan.furniture.find((q) => q.id === id)
     if (!f || !isLamp(f.type) || g.userData.on) continue
     g.userData.on = true
-    g.traverse((m) => { const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mat && (m as THREE.Mesh).isMesh) { mat.emissive.setHex(0xffd08a); mat.emissiveIntensity = 0.45 } })
+    lampGlow(g, true)
     const light = new THREE.PointLight(0xffd9a0, 1.1, 700, 0)
     light.position.set(0, f.type === 'pendant' ? 150 : f.h * 0.8, 0); g.add(light); g.userData.light = light
   }
@@ -119,7 +140,7 @@ export function rebuild() {
   const ext = { color: PR.exteriorColor(S.project), tex: exteriorTexOf(S.project) }
   const tx = modelsOn(S.detail) // 벽·바닥 무늬는 가구 모양 "보통"일 때만 ("간단"은 색만)
   if (S.stack) {
-    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, modelsOn(S.detail), tx) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
+    S.project.floors.forEach((f) => { const pl = wallsToFloorGap(f.plan, S.project.floorGap); addBoxes(world, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id), false, undefined, ext, modelLevel(S.detail), tx) }) // 층 사이 틈이 안 보이게 벽을 층 간격까지
     const rf = buildRoof(S.project)
     if (rf) world.add(rf)
     const all = S.project.floors.map((f) => P.planBounds(f.plan))
@@ -128,7 +149,7 @@ export function rebuild() {
     // 걷기에서는 층 사이 틈이 안 보이게 벽을 층 간격까지 올리고, 다른 층을 미리 만들어 둔다(1층 밖에 나가면 보인다)
     const walkMulti = S.view === 'walk' && (S.project.floors.length > 1 || (S.project.roof?.kind ?? 'none') !== 'none')
     const shown = walkMulti ? wallsToFloorGap(S.plan, S.project.floorGap) : S.plan
-    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, modelsOn(S.detail), tx)
+    const built = addBoxes(world, shown, buildBoxesV2(shown), 0, true, undefined, ext, modelLevel(S.detail), tx)
     built.furn.forEach((g, id) => furnGroups.set(id, g))
     S.wallFades = built.fades; S.wallSolids = built.solids; S.doorLeaves = built.doors
     S.furnSolids = walkSolids(S.plan)
@@ -140,7 +161,7 @@ export function rebuild() {
       for (const f of S.project.floors) {
         if (f.id === S.project.currentFloorId) continue
         const pl = wallsToFloorGap(f.plan, S.project.floorGap)
-        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, modelsOn(S.detail), tx)
+        addBoxes(otherFloors, pl, buildBoxesV2(pl), PR.floorElevation(S.project, f.id) - base, false, undefined, ext, modelLevel(S.detail), tx)
       }
       const rf = buildRoof(S.project, base)
       if (rf) otherFloors.add(rf)
@@ -210,6 +231,13 @@ export function applyHighlight() {
     mat.emissive = on ? accent : new THREE.Color(0x000000)
     mat.emissiveIntensity = on ? 0.12 : 0
   })
+  // 강조를 지우면서 켜 둔 조명·TV의 빛까지 지워지지 않게 다시 켠다 (고른 가구는 강조색이 먼저)
+  for (const [id, g] of furnGroups) {
+    if (!g.userData.on || (editing && S.sel?.kind === 'furniture' && S.sel.id === id)) continue
+    const f = S.plan.furniture.find((q) => q.id === id)
+    if (f && isLamp(f.type)) lampGlow(g, true)
+    else if (f?.type === 'tv') tvGlow(g, true)
+  }
   ;(selBox.material as THREE.LineBasicMaterial).color.copy(accent)
   selBox.visible = selTargets.length > 0
   // 고른 방: 방 바닥 모양에 옅은 강조색을 덮는다

@@ -10,7 +10,7 @@ import { S } from './state.ts'
 import { EYE, OUT_LIMIT, WALK_SPEED, coarse } from './config.ts'
 import { toast } from './dom.ts'
 import { applyLook, blocked } from './view.ts'
-import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, isLamp, persp, renderer, world, otherFloors } from './scene.ts'
+import { DOOR_OPEN_ANGLE, DOOR_OPEN_DIST, furnGroups, isLamp, lampGlow, persp, renderer, tvGlow, world, otherFloors } from './scene.ts'
 import { faceEl, fadeEl, fsEl, padEl, targetEl, viewEl } from './elements.ts'
 import { act } from './actions.ts'
 import { switchFloor } from './store.ts'
@@ -128,13 +128,6 @@ export function aimedFurniture() {
   const g = furnGroups.get(ref.id)
   return f && g ? { f, g } : null
 }
-export function setEmissive(g: THREE.Object3D, match: (m: THREE.MeshStandardMaterial) => boolean, hex: number, on: boolean, power: number) {
-  g.traverse((o) => {
-    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
-    if (!m || !(o as THREE.Mesh).isMesh || !match(m)) return
-    m.emissive.setHex(on ? hex : 0x000000); m.emissiveIntensity = on ? power : 0
-  })
-}
 export type Action = { label: string; run: () => void }
 export function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action | null {
   if (isLamp(f.type)) {
@@ -142,7 +135,7 @@ export function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action 
     return { label: on ? '조명 끄기' : '조명 켜기', run: () => {
       const next = !on
       g.userData.on = next
-      setEmissive(g, () => true, 0xffd08a, next, 0.45)
+      lampGlow(g, next)
       let light = g.userData.light as THREE.PointLight | undefined
       if (!light) { light = new THREE.PointLight(0xffd9a0, 0, 700, 0); light.position.set(0, f.type === 'pendant' ? 150 : f.h * 0.8, 0); g.add(light); g.userData.light = light }
       light.intensity = next ? 1.1 : 0
@@ -153,7 +146,7 @@ export function actionFor(f: Plan['furniture'][number], g: THREE.Group): Action 
     return { label: on ? 'TV 끄기' : 'TV 켜기', run: () => {
       const next = !on
       g.userData.on = next
-      setEmissive(g, (m) => m.color.getHexString() === "1d1f22", 0x5a8fc8, next, 0.35)
+      tvGlow(g, next)
     } }
   }
   const seat = SEAT[f.type]

@@ -8,23 +8,30 @@ import { furnitureTypeV2 } from '../catalog2.ts'
 import { BORROW } from '../kenney/borrow.ts'
 import { setModelFlipCheck } from '../scene2.ts'
 import { modelFlipSame } from '../kenney/modelSymmetry.ts'
+import { hasHq, hqFlipSame, hqParts } from '../hq/models.ts'
+import { hqMaterial } from './hqMaterials.ts'
 
 // 우클릭 메뉴의 "좌우 반전": 모델로 보이는 가구는 모델 모양도 양쪽이 같아야 반전해도 같아 보인다
-setModelFlipCheck(modelFlipSame)
+// 고급 모양이 양쪽이 다르면(서랍이 한쪽인 책상 등) 반전할 수 있게 한다
+setModelFlipCheck((id) => { const t = furnitureTypeV2(id); return modelFlipSame(id) && (!t || !hasHq(id) || hqFlipSame(id, t.w, t.d, t.h, t.color)) })
 
-// 가구 모양 단계: simple = 모두 상자, normal = 모델이 있는 가구는 모델(기본 가구는 빌린 Kenney 모델), high = 고급 모델(준비 중)
+// 가구 모양 단계: simple = 모두 상자, normal = 모델이 있는 가구는 모델(기본 가구는 빌린 Kenney 모델),
+// high = 기본 가구 26가지를 우리가 직접 만든 고급 모양으로 (둥근 모서리 + 나무결·천·도자기·금속 재질). 고급 모양이 없는 가구는 보통과 같다
 export type Detail = 'simple' | 'normal' | 'high'
 export const DETAILS: Detail[] = ['simple', 'normal', 'high']
 export const DETAIL_NAME: Record<Detail, string> = { simple: '간단', normal: '보통', high: '고급' }
-export const DETAIL_READY: Record<Detail, boolean> = { simple: true, normal: true, high: false }
+export const DETAIL_READY: Record<Detail, boolean> = { simple: true, normal: true, high: true }
 export const MODELS_KEY = 'archi-build-models'
-// 예전 저장값: 'off' → 간단, 'on'·없음 → 보통. 아직 못 쓰는 단계(고급)는 보통으로
+// 예전 저장값: 'off' → 간단, 'on'·없음 → 보통
 export function parseDetail(v: string | null): Detail {
   if (v === 'off' || v === 'simple') return 'simple'
-  return 'normal'
+  return v === 'high' ? 'high' : 'normal'
 }
 export function loadDetail(): Detail { try { return parseDetail(localStorage.getItem(MODELS_KEY)) } catch { return 'normal' } }
 export const modelsOn = (d: Detail) => d !== 'simple'
+// 그리기 쪽에 넘기는 값: false = 상자만, true = 보통 모델, 'high' = 고급 모양
+export type ModelLevel = boolean | 'high'
+export const modelLevel = (d: Detail): ModelLevel => (d === 'simple' ? false : d === 'high' ? 'high' : true)
 
 const bytes = (b64: string) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u }
 type Part = { color: string; position: Float32Array; normal: Float32Array }
@@ -113,13 +120,38 @@ export function modelGroup(typeId: string, color?: string, mat: ModelMat = defau
   return g
 }
 
+// 가구 하나의 고급 모양 묶음 (실제 크기, 바닥 가운데가 원점). mat을 주면 그 재질로 (도면 내보내기), 없으면 고급 재질
+export function hqGroup(f: { type: string; w: number; h: number; d: number; color?: string }, baseColor: string, mat?: ModelMat): THREE.Group | null {
+  if (!hasHq(f.type)) return null
+  const parts = hqParts(f.type, f.w, f.d, f.h, f.color ?? baseColor)
+  if (!parts) return null
+  const g = new THREE.Group()
+  for (const p of parts) {
+    const mesh = new THREE.Mesh(p.geo, mat ? mat(p.mat.slice(p.mat.indexOf('|') + 1)) : hqMaterial(p.mat))
+    mesh.castShadow = true; mesh.receiveShadow = true
+    mesh.userData.model = true; mesh.userData.hq = true
+    g.add(mesh)
+  }
+  return g
+}
+
 // 가구 묶음들에 모델 입히기: 모델이 있는 종류만. 크기를 바꾼 가구는 배율로 맞춘다. 넣은 모델 메시 목록을 돌려준다
-export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: ModelMat): THREE.Mesh[] {
+// hq: 고급 모양이 있는 종류는 그것을 쓴다 (가구의 실제 크기대로 새로 만든 모양이라 배율을 걸지 않는다)
+export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: ModelMat, hq = false): THREE.Mesh[] {
   const out: THREE.Mesh[] = []
   for (const [fid, g] of groups) {
     const f = plan.furniture.find((q) => q.id === fid)
     const t = f && furnitureTypeV2(f.type)
     if (!f || !t) continue
+    const hg = hq ? hqGroup(f, t.color, mat) : null
+    if (hg) {
+      for (const c of g.children) c.visible = false
+      if ((f as { flip?: boolean }).flip) hg.scale.x = -1
+      hg.traverse((o) => { o.userData.ref = g.userData.ref; if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh) })
+      hg.userData.modelRoot = true
+      g.add(hg)
+      continue
+    }
     const mg = modelGroup(t.id, f.color, mat)
     if (!mg) continue
     for (const c of g.children) c.visible = false

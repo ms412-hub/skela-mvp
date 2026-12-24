@@ -5,7 +5,7 @@ import { aspectRatio, cameraBasis, toThree, type VCamera } from '../camera.ts'
 export function disposeGroup(g: THREE.Object3D) {
   g.traverse((o) => {
     const m = o as THREE.Mesh
-    if (m.isMesh || (o as THREE.LineSegments).isLineSegments) { m.geometry.dispose(); const mat = m.material; (Array.isArray(mat) ? mat : [mat]).forEach((x) => x.dispose()) }
+    if (m.isMesh || (o as THREE.LineSegments).isLineSegments) { if (!m.geometry.userData.shared) m.geometry.dispose(); const mat = m.material; (Array.isArray(mat) ? mat : [mat]).forEach((x) => x.dispose()) }
   })
   g.clear()
 }

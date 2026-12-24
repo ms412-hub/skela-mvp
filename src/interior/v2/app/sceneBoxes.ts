@@ -6,7 +6,7 @@ import type { SceneBox } from '../../geometry.ts'
 import type { Ref } from './types.ts'
 import type { Solid } from '../arrival.ts'
 import { isOutside } from '../house.ts'
-import { dressModels } from './models.ts'
+import { dressModels, type ModelLevel } from './models.ts'
 import { floorTexOf, wallTexOf, TEX_INFO, type RoomWall, type WallTex } from '../surfaces.ts'
 import { setSurfaceUV, surfaceMaterial } from './surfaceTex.ts'
 import { roomRects, type Rect } from '../cad.ts'
@@ -21,7 +21,7 @@ export type BuiltBoxes = { meshes: THREE.Mesh[]; furn: Map<string, THREE.Group>;
 // 바깥벽 겉면: 층마다 실내 벽 색이 달라도 집 바깥은 한 색으로 보이게, 벽의 바깥쪽 면에 얇은 겉면을 붙인다
 export type ExteriorSkin = { color: string; tex?: WallTex }
 // models: 모델이 있는 가구는 상자 대신 모델로 보여 준다. 이때 meshes(내보내기 선화용)는 숨긴 상자 대신 모델 메시를 담는다
-export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin, models = false, textures = false): BuiltBoxes {
+export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: number, interactive: boolean, matFor?: (b: SceneBox) => THREE.Material, exterior?: ExteriorSkin, models: ModelLevel = false, textures = false): BuiltBoxes {
   const furn = new Map<string, THREE.Group>()
   const fades: WallFade[] = [], solids: Solid[] = [], doors: DoorLeaf[] = []
   const b = P.planBounds(p)
@@ -154,7 +154,7 @@ export function addBoxes(target: THREE.Group, p: Plan, boxes: SceneBox[], elev: 
     }
   }
   if (models) {
-    const mm = dressModels(groups, p, matFor && ((color) => matFor({ kind: 'furniture', id: 'model', color, cx: 0, cy: 0, cz: 0, w: 1, h: 1, d: 1, rotDeg: 0 })))
+    const mm = dressModels(groups, p, matFor && ((color) => matFor({ kind: 'furniture', id: 'model', color, cx: 0, cy: 0, cz: 0, w: 1, h: 1, d: 1, rotDeg: 0 })), models === 'high' && !matFor) // 고급 모양은 화면에서만 (도면·그림 내보내기는 보통 모양)
     return { meshes: [...meshes.filter((m) => m.visible), ...mm], furn, fades, solids, doors }
   }
   return { meshes, furn, fades, solids, doors }

@@ -72,13 +72,14 @@ test('빌린 모델: 여러 조각 가구는 좌우 반전 메뉴를 열어 두�
   assert.equal(modelPlan('k_chair')!.pieces.length, 1)
 })
 
-test('가구 모양 단계: 예전 저장값과 맞고, 고급은 아직 못 고른다', () => {
+test('가구 모양 단계: 예전 저장값과 맞고, 고급도 고를 수 있다', () => {
   assert.equal(parseDetail('off'), 'simple')
   assert.equal(parseDetail('on'), 'normal')
   assert.equal(parseDetail(null), 'normal')
   assert.equal(parseDetail('simple'), 'simple')
-  assert.equal(parseDetail('high'), 'normal')
-  assert.equal(DETAIL_READY.high, false)
+  assert.equal(parseDetail('high'), 'high')
+  assert.equal(DETAIL_READY.high, true)
+  assert.equal(modelsOn('high'), true)
   assert.equal(modelsOn('simple'), false)
   assert.equal(modelsOn('normal'), true)
 })
