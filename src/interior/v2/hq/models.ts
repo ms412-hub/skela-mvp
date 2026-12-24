@@ -12,11 +12,16 @@ function legs(k: Kit, mat: MatKey, w: number, d: number, y: number, h: number, i
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(mat, sx * (w / 2 - inset), y, sz * (d / 2 - inset), rTop, rBot, h)
 }
 // 문짝·서랍 앞판을 가로 cols, 세로 rows로 나눠 붙이고 손잡이를 단다. z: 붙일 면, dir: 그 면이 보는 쪽(+1 앞, -1 뒤)
-function fronts(k: Kit, o: { mat: MatKey; hmat?: MatKey; x0: number; x1: number; y0: number; y1: number; z: number; cols: number; rows: number; kind: 'door' | 'drawer'; dir?: 1 | -1; handleAt?: 'mid' | 'low' | 'high' }) {
+function fronts(k: Kit, o: { mat: MatKey; hmat?: MatKey; x0: number; x1: number; y0: number; y1: number; z: number; cols: number; rows: number; kind: 'door' | 'drawer'; dir?: 1 | -1; handleAt?: 'mid' | 'low' | 'high'; frame?: number; panel?: MatKey }) {
   const dir = o.dir ?? 1, t = 1.8, gap = 0.5, cw = (o.x1 - o.x0) / o.cols, rh = (o.y1 - o.y0) / o.rows
   for (let i = 0; i < o.cols; i++) for (let j = 0; j < o.rows; j++) {
     const cx = o.x0 + (i + 0.5) * cw, y = o.y0 + j * rh + gap / 2
-    k.box(o.mat, cx, y, o.z + (dir * t) / 2, cw - gap, rh - gap, t, { r: 0.5, grain: o.kind === 'door' ? 'y' : 'x' })
+    k.box(o.frame && o.panel ? o.panel : o.mat, cx, y, o.z + (dir * t) / 2, cw - gap, rh - gap, t, { r: 0.5, grain: o.kind === 'door' ? 'y' : 'x' })
+    if (o.frame) { // 문짝 테두리 틀: 가장자리 네 변을 살짝 도드라지게 (가운데가 들어가 보인다)
+      const fw = o.frame, fd = 1, fz = o.z + dir * (t + fd / 2 - 0.1), W = cw - gap, H = rh - gap
+      for (const sx of [-1, 1]) k.box(o.mat, cx + sx * (W / 2 - fw / 2), y, fz, fw, H, fd, { r: 0.35, grain: 'y' })
+      for (const sy of [0, 1]) k.box(o.mat, cx, y + sy * (H - fw), fz, W - fw * 2, fw, fd, { r: 0.35, grain: 'x' })
+    }
     if (!o.hmat) continue
     const hz = o.z + dir * (t + 0.9)
     if (o.kind === 'drawer') k.box(o.hmat, cx, y + (rh - gap) * 0.62, hz, Math.min(16, cw * 0.32), 1.1, 1.2, { r: 0.5 })
@@ -42,6 +47,8 @@ const bed: Build = (k, w, d, h, c) => {
   legs(k, wood, w, d, 0, legH, 5, 3, 2.4)
   k.box(wood, 0, legH, 3, w, frameH, d - 6, { r: 1.5, grain: 'z' })
   k.box(wood, 0, 0, -d / 2 + 3, w, h, 6, { r: 2, grain: 'x' }) // 머리판
+  const np = w >= 120 ? 2 : 1, hw = (w - 10) / np // 머리판에 댄 푹신한 판
+  for (let i = 0; i < np; i++) k.box(mk('fabric', '#b9ae9f'), -w / 2 + 5 + (i + 0.5) * hw, matY + 2, -d / 2 + 7.2, hw - 1.2, h - matY - 5, 3.6, { r: 1.7 })
   k.box(mk('fabric', '#f3f0ea'), 0, matY, 3, w - 8, matH, d - 14, { r: 5 }) // 매트리스
   const duvet = mk('fabric', '#efe9df'), dl = d * 0.6
   k.box(duvet, 0, top - 3.5, d / 2 - dl / 2 - 2, w - 3, 8, dl, { r: 3.6 }) // 이불
@@ -62,6 +69,10 @@ const sofa: Build = (k, w, d, h, c) => {
     k.box(soft, x, seatY, -d / 2 + bt + sd / 2, cw - 1, h * 0.15, sd - 1, { r: 4.5 }) // 방석
     k.box(soft, x, seatY + h * 0.13, -d / 2 + bt + d * 0.07, cw - 3, h * 0.38, d * 0.17, { r: 5.5, rx: -0.14 }) // 등쿠션
   }
+  if (inner >= 120) { // 양 끝에 기대 놓은 작은 쿠션
+    const ps = Math.min(40, h * 0.42), accent = mk('fabric', lighten(c, 0.62))
+    for (const sgn of [-1, 1]) k.box(accent, sgn * (inner / 2 - ps * 0.42), seatY + h * 0.14, -d / 2 + bt + d * 0.24, ps, ps, 11, { r: 5.2, rx: -0.3, rz: sgn * 0.16 })
+  }
 }
 const dining: Build = (k, w, d, h, c) => {
   const wood = mk('wood', c), top = 4.5
@@ -70,12 +81,20 @@ const dining: Build = (k, w, d, h, c) => {
   for (const s of [-1, 1]) { k.box(wood, 0, h - top - 7, s * (d / 2 - 7), w - 16, 7, 2.2, { r: 0.6 }); k.box(wood, s * (w / 2 - 7), h - top - 7, 0, 2.2, 7, d - 16, { r: 0.6 }) }
 }
 const chair: Build = (k, w, d, h, c) => {
-  const wood = mk('wood', c), sy = h * 0.5
-  for (const s of [-1, 1]) { k.cyl(wood, s * (w / 2 - 3.5), 0, d / 2 - 3.5, 2, 1.5, sy); k.cyl(wood, s * (w / 2 - 3.5), 0, -d / 2 + 3, 1.9, 1.5, h - 1) }
-  k.box(wood, 0, sy - 2, 0, w, 4, d, { r: 1.5 })
-  k.box(mk('fabric', lighten(c, 0.55)), 0, sy + 1.6, 1, w - 5, 3.2, d - 7, { r: 1.5 })
-  k.box(wood, 0, h - 10, -d / 2 + 3, w - 3, 10, 2.6, { r: 1.2, grain: 'x' })
-  k.box(wood, 0, sy + (h - sy) * 0.38, -d / 2 + 3, w - 6, 5, 2.2, { r: 1, grain: 'x' })
+  const wood = mk('wood', c), sy = h * 0.5, bx = w / 2 - 3.5, bz = -d / 2 + 3
+  for (const s of [-1, 1]) {
+    k.cyl(wood, s * bx, 0, d / 2 - 3.5, 2, 1.5, sy) // 앞다리
+    k.cyl(wood, s * bx, 0, bz, 1.9, 1.5, h - 1) // 뒷다리가 등받이 기둥으로 올라간다
+    k.box(wood, s * bx, sy * 0.42, 0, 1.8, 2.4, d - 9, { r: 0.7, grain: 'z' }) // 옆 가로대
+  }
+  k.box(wood, 0, sy * 0.3, d / 2 - 3.5, w - 9, 2.2, 1.8, { r: 0.7, grain: 'x' })
+  k.box(wood, 0, sy - 6, 0, w - 4, 4.5, d - 5, { r: 1 }) // 앉는 판 밑 틀
+  k.box(wood, 0, sy - 2, 0, w, 3.4, d, { r: 1.5 })
+  k.box(mk('fabric', lighten(c, 0.55)), 0, sy + 1, 1, w - 5, 3.6, d - 7, { r: 1.7 })
+  k.box(wood, 0, h - 9, bz, w - 3, 9, 2.8, { r: 1.3, grain: 'x' }) // 등받이 위 가로대
+  k.box(wood, 0, sy + (h - sy) * 0.22, bz, w - 7, 3.2, 2, { r: 0.9, grain: 'x' })
+  const n = Math.max(2, Math.round((w - 12) / 8)), y0 = sy + (h - sy) * 0.22 + 2.6, y1 = h - 8 // 세로 살
+  for (let i = 0; i < n; i++) k.box(wood, -w / 2 + 7 + ((w - 14) * (i + 0.5)) / n, y0, bz, 2.6, y1 - y0, 1.5, { r: 0.6, grain: 'y' })
 }
 const desk: Build = (k, w, d, h, c) => {
   const wood = mk('wood', c), top = 3.5
@@ -97,7 +116,8 @@ const wardrobe: Build = (k, w, d, h, c) => {
   const body = mk('paint', c), n = Math.max(1, Math.round(w / 55))
   k.box(mk('paint', darken(c, 0.45)), 0, 0, -3, w - 4, 6, d - 8, { r: 0.4 })
   k.box(body, 0, 6, -FD / 2, w, h - 6, d - FD, { r: 1 })
-  fronts(k, { mat: mk('paint', lighten(c, 0.05)), hmat: DARK_METAL, x0: -w / 2 + 0.6, x1: w / 2 - 0.6, y0: 6.6, y1: h - 0.6, z: d / 2 - FD, cols: n, rows: 1, kind: 'door' })
+  fronts(k, { mat: mk('paint', lighten(c, 0.05)), hmat: DARK_METAL, x0: -w / 2 + 0.6, x1: w / 2 - 0.6, y0: 6.6, y1: h - 3.6, z: d / 2 - FD, cols: n, rows: 1, kind: 'door', frame: 7, panel: mk('paint', darken(c, 0.045)) })
+  k.box(mk('paint', lighten(c, 0.05)), 0, h - 3, -FD / 2 + 0.9, w, 3, d - FD + 1.8, { r: 0.7 }) // 위 몰딩
 }
 const BOOKS = ['#a8473d', '#d9b45a', '#3f6a8a', '#5d7d58', '#e6dfd0', '#7a4f6d', '#c9793f', '#2f3d4c', '#b9c4c9', '#8a5a3c']
 const bookshelf: Build = (k, w, d, h, c) => {
@@ -131,24 +151,37 @@ const tv: Build = (k, w, d, h, c) => {
   k.box(mk('glass', '#1d1f22'), 0, sh + 6.7, z + 0.5, sw, scr, 1, { r: 0.4 }) // 화면 (TV 켜기는 이 색으로 찾는다)
 }
 const rug: Build = (k, w, d, h, c) => {
-  k.box(mk('fabric', darken(c, 0.2)), 0, 0, 0, w, h * 0.55, d, { r: 0.3 })
-  k.box(mk('fabric', lighten(c, 0.3)), 0, 0, 0, w - 12, h * 0.7, d - 12, { r: 0.3 })
-  k.box(mk('fabric', c), 0, 0, 0, w - 20, h, d - 20, { r: 0.3 })
+  // 긴 쪽의 양 끝에 술을 단다 (그만큼 몸통은 줄인다)
+  const fr = 3.2, alongX = w >= d, bw = alongX ? w - fr * 2 : w, bd = alongX ? d : d - fr * 2
+  k.box(mk('fabric', darken(c, 0.2)), 0, 0, 0, bw, h * 0.55, bd, { r: 0.3 })
+  k.box(mk('fabric', lighten(c, 0.3)), 0, 0, 0, bw - 12, h * 0.7, bd - 12, { r: 0.3 })
+  k.box(mk('fabric', c), 0, 0, 0, bw - 20, h * 0.86, bd - 20, { r: 0.3 })
+  k.box(mk('fabric', lighten(c, 0.3)), 0, 0, 0, Math.max(4, bw - 44), h, Math.max(4, bd - 44), { r: 0.3 }) // 안쪽 무늬: 밝은 띠
+  if (bw > 60 && bd > 60) k.box(mk('fabric', darken(c, 0.08)), 0, 0, 0, bw - 50, h * 0.93, bd - 50, { r: 0.3 })
+  const side = alongX ? d : w, n = Math.max(6, Math.round(side / 4.5)), tas = mk('fabric', '#efe6d4')
+  for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+    const t = -side / 2 + 1.5 + ((side - 3) * (i + 0.5)) / n
+    if (alongX) k.box(tas, s * (w / 2 - fr / 2), 0, t, fr, h * 0.3, 1.5, { r: 0.2 })
+    else k.box(tas, t, 0, s * (d / 2 - fr / 2), 1.5, h * 0.3, fr, { r: 0.2 })
+  }
 }
 const plant: Build = (k, w, d, h, c) => {
   const s = Math.min(w, d), ph = h * 0.28, rt = s * 0.36, rb = s * 0.25, sx = w / s, sz = d / s // 네모가 아니면 타원으로
   k.lathe(mk('ceramic', '#e7e1d6'), 0, 0, 0, [[0, 0], [rb, 0], [rb + 0.6, 0.8], [rt, ph - 2.2], [rt + 1.2, ph - 1.4], [rt + 1.2, ph], [rt - 1.2, ph], [rt - 1.8, ph - 2.6], [0, ph - 2.6]], { sx, sz })
   k.lathe(mk('paint', '#3a2a1f'), 0, ph - 3.4, 0, [[0, 0], [rt - 1.9, 0], [rt - 1.9, 1], [0, 1]], { sx, sz }) // 흙
-  k.cyl(mk('wood', '#6b5038'), 0, ph - 3, 0, 1.1, 1.6, h * 0.42)
-  const rnd = seeded(Math.round(s * 31 + h)), cy = h * 0.66, ry = (h - ph) * 0.42
-  for (let i = 0; i < 16; i++) {
-    const a = i * 2.39996, t = (i + 0.5) / 16, rad = Math.sqrt(1 - (2 * t - 1) ** 2), br = s * (0.17 + rnd() * 0.06)
+  const bark = mk('wood', '#6b5038'), rnd = seeded(Math.round(s * 31 + h)), cy = h * 0.66, ry = (h - ph) * 0.42
+  k.cyl(bark, 0, ph - 3, 0, 0.9, 1.6, h * 0.5)
+  // 얇고 길쭉한 잎: 줄기 둘레로 돌아가며 위로 갈수록 작게, 바깥쪽 아래로 살짝 처지게
+  const N = 30, leaf = [lighten(c, 0.14), c, darken(c, 0.16)]
+  for (let i = 0; i < N; i++) {
+    const a = i * 2.39996, t = (i + 0.5) / N, rad = 0.35 + 0.65 * Math.sqrt(1 - (2 * t - 1) ** 2), br = s * (0.2 - 0.06 * t + rnd() * 0.04)
     const px = Math.cos(a) * rad * (w / 2 - br), pz = Math.sin(a) * rad * (d / 2 - br), py = Math.min(h - br, cy + (2 * t - 1) * (ry - br * 0.6))
-    k.blob(mk('leaf', i % 3 === 0 ? lighten(c, 0.16) : i % 3 === 1 ? c : darken(c, 0.14)), px, py, pz, br, br * 0.62, br, { rx: (rnd() - 0.5) * 0.9, rz: (rnd() - 0.5) * 0.9 })
+    k.blob(mk('leaf', leaf[i % 3]), px, py, pz, br, br * 0.14, br * 0.62, { ry: -a, rz: -0.25 - rnd() * 0.5, rx: (rnd() - 0.5) * 0.5 })
+    if (i % 5 === 0) k.cyl(bark, px * 0.5, py - 1, pz * 0.5, 0.45, 0.45, Math.hypot(px, pz) * 0.9 + 2, { rz: Math.PI / 2 - 0.35, ry: -a }) // 잔가지
   }
   // 옆으로 가장 멀리 뻗은 잎 네 장 (가구 크기 끝까지 닿게)
   const eb = s * 0.2
-  for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) k.blob(mk('leaf', ex ? c : lighten(c, 0.1)), ex * (w / 2 - eb), cy + ez * 4 - ex * 3, ez * (d / 2 - eb), eb, eb * 0.6, eb, { rz: ex * -0.5, rx: ez * 0.5 })
+  for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) k.blob(mk('leaf', ex ? c : lighten(c, 0.1)), ex * (w / 2 - eb), cy + ez * 4 - ex * 3, ez * (d / 2 - eb), eb, eb * 0.14, eb * 0.62, { ry: ez ? Math.PI / 2 : 0, rz: ex * -0.35, rx: ez * 0.35 })
 }
 const pendant: Build = (k, w, d, h, c) => {
   const s = Math.min(w, d), r = s / 2, sb = h * 0.632, sh = Math.max(10, s * 0.62), paint = mk('paint', c), sx = w / s, sz = d / s
@@ -195,20 +228,35 @@ const mirror: Build = (k, w, d, h, c) => {
 }
 const TOP_DARK = mk('stone', '#42464a'), TOP_LIGHT = mk('stone', '#ece8e1')
 const counter: Build = (k, w, d, h, c) => {
-  const n = Math.max(1, Math.round(w / 60)), mw = w / n
+  const n = Math.max(1, Math.round(w / 60)), mw = w / n, body = mk('paint', c), sink = n >= 2
+  const sx = -w / 2 + mw / 2, sw = Math.min(46, mw - 12), sd = Math.min(38, d - 22), szc = 2, deep = 17 // 개수대 자리·크기·깊이
   k.box(mk('paint', '#34383b'), 0, 0, -3, w - 1, 9, d - 9, { r: 0.3 })
-  k.box(mk('paint', c), 0, 9, -FD / 2, w - 0.6, h - 13, d - FD, { r: 0.8 })
+  if (!sink) k.box(body, 0, 9, -FD / 2, w - 0.6, h - 13, d - FD, { r: 0.8 })
+  else {
+    // 개수대 칸은 몸통을 낮추고(그 위로 통이 들어간다) 옆판·뒤판으로 막는다
+    k.box(body, mw / 2, 9, -FD / 2, w - mw - 0.6, h - 13, d - FD, { r: 0.8 })
+    k.box(body, sx, 9, -FD / 2, mw - 0.6, h - 13 - deep - 2, d - FD, { r: 0.8 })
+    k.box(body, -w / 2 + 1.2, 9, -FD / 2, 1.8, h - 13, d - FD, { r: 0.4 })
+    k.box(body, sx, 9, -d / 2 + 1.2, mw - 0.6, h - 13, 1.8, { r: 0.4 })
+  }
   fronts(k, { mat: mk('paint', lighten(c, 0.05)), hmat: STEEL, x0: -w / 2 + 0.6, x1: w / 2 - 0.6, y0: 9.6, y1: h - 4.6, z: d / 2 - FD, cols: n, rows: 1, kind: 'door', handleAt: 'high' })
-  k.box(TOP_DARK, 0, h - 4, 0, w, 4, d, { r: 0.8 })
-  if (n >= 2) { // 개수대
-    const x = -w / 2 + mw / 2, sw = Math.min(46, mw - 10), sd = Math.min(38, d - 20)
-    k.box(mk('metal', '#8d9398'), x, h - 0.2, 2, sw - 2, 0.5, sd - 2, { r: 0.2 }).tub(STEEL, x, h - 0.1, 2, sw, sd, 1, 1.3, 4)
-    faucet(k, x, h, -d / 2 + 7, 16, 12)
+  if (!sink) k.box(TOP_DARK, 0, h - 4, 0, w, 4, d, { r: 0.8 })
+  else {
+    // 상판: 개수대 구멍을 비우고 네 조각으로
+    const x0 = sx - sw / 2, x1 = sx + sw / 2, z0 = szc - sd / 2, z1 = szc + sd / 2
+    k.box(TOP_DARK, (-w / 2 + x0) / 2, h - 4, 0, x0 + w / 2, 4, d, { r: 0.6 })
+    k.box(TOP_DARK, (x1 + w / 2) / 2, h - 4, 0, w / 2 - x1, 4, d, { r: 0.6 })
+    k.box(TOP_DARK, sx, h - 4, (-d / 2 + z0) / 2, sw + 0.4, 4, z0 + d / 2, { r: 0.6 })
+    k.box(TOP_DARK, sx, h - 4, (z1 + d / 2) / 2, sw + 0.4, 4, d / 2 - z1, { r: 0.6 })
+    k.tub(STEEL, sx, h - deep, szc, sw + 2.4, sd + 2.4, deep - 0.2, 1.3, 5) // 통
+    k.box(STEEL, sx, h - deep - 0.6, szc, sw + 1, 0.9, sd + 1, { r: 0.3 }) // 바닥
+    k.cyl(mk('metal', '#4a4f54'), sx, h - deep + 0.3, szc, 2.4, 2.4, 0.3) // 배수구
+    faucet(k, sx, h, -d / 2 + (z0 + d / 2) / 2, 18, (z0 + d / 2) / 2 + sd * 0.42)
   }
   if (n >= 3) { // 인덕션
     const x = w / 2 - mw / 2
     k.box(mk('glass', '#15171a'), x, h, 1, Math.min(54, mw - 5), 0.7, Math.min(46, d - 12), { r: 0.3 })
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.ring(mk('metal', '#6a7075'), x + sx * 12, h + 0.75, 1 + sz * 10.5, sx * sz > 0 ? 7.5 : 5.6, 0.35)
+    for (const ix of [-1, 1]) for (const iz of [-1, 1]) k.ring(mk('metal', '#6a7075'), x + ix * 12, h + 0.75, 1 + iz * 10.5, ix * iz > 0 ? 7.5 : 5.6, 0.35)
   }
 }
 const upper: Build = (k, w, d, h, c) => {
@@ -288,7 +336,10 @@ const rack: Build = (k, w, d, h, c) => {
     const x = -w / 2 + 12 + i * step, len = h * (0.36 + rnd() * 0.2), top = h - 12
     k.box(DARK_METAL, x, h - 6.5, 0, 0.6, 5, 0.6, { r: 0.25 }) // 옷걸이 고리
     k.box(mk('wood', '#b9976b'), x, top - 1, 0, 1.6, 2.2, d * 0.84, { r: 0.7, grain: 'z' }) // 옷걸이
-    k.box(mk('fabric', CLOTHES[i % CLOTHES.length]), x, top - len, 0, 4.2 + rnd() * 2.4, len, d * (0.76 + rnd() * 0.1), { r: 1.9 })
+    const cloth = mk('fabric', CLOTHES[i % CLOTHES.length]), cw = 4.2 + rnd() * 2.4, cd = d * (0.76 + rnd() * 0.1)
+    k.box(cloth, x, top - len, 0, cw, len - 5, cd, { r: 1.9 }) // 몸통
+    k.box(cloth, x, top - 9, 0, cw * 0.9, 8.5, cd * 0.62, { r: 1.9 }) // 어깨 (위로 갈수록 좁게)
+    k.box(cloth, x, top - 3.5, 0, cw * 0.8, 4, cd * 0.26, { r: 1.6 }) // 목
   }
 }
 const tallcab: Build = (k, w, d, h, c) => {

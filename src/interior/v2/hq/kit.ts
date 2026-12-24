@@ -83,7 +83,7 @@ export class Kit {
   }
   // 둥근 덩어리 (가운데 x, y, z와 세 방향 반지름): 잎·쿠션 같은 것
   blob(mat: MatKey, x: number, y: number, z: number, rx: number, ry: number, rz: number, o: Opt = {}) {
-    const g = new THREE.SphereGeometry(1, 10, 7)
+    const g = new THREE.SphereGeometry(1, 14, 8)
     g.scale(rx, ry, rz)
     g.computeVertexNormals()
     this.add(mat, g, x, y, z, o, [rx, ry, rz])

@@ -228,6 +228,7 @@ export function applyHighlight() {
     const on = editing && !!S.sel && !!ref && ref.kind === S.sel.kind && ref.id === S.sel.id
     if (on) selTargets.push(m)
     const mat = m.material as THREE.MeshStandardMaterial
+    if (!mat.emissive) return // 빛나는 색이 없는 재질(가구 밑 그늘)은 건드리지 않는다
     mat.emissive = on ? accent : new THREE.Color(0x000000)
     mat.emissiveIntensity = on ? 0.12 : 0
   })

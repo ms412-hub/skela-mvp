@@ -9,7 +9,7 @@ import { BORROW } from '../kenney/borrow.ts'
 import { setModelFlipCheck } from '../scene2.ts'
 import { modelFlipSame } from '../kenney/modelSymmetry.ts'
 import { hasHq, hqFlipSame, hqParts } from '../hq/models.ts'
-import { hqMaterial } from './hqMaterials.ts'
+import { contactShadow, hqMaterial } from './hqMaterials.ts'
 
 // 우클릭 메뉴의 "좌우 반전": 모델로 보이는 가구는 모델 모양도 양쪽이 같아야 반전해도 같아 보인다
 // 고급 모양이 양쪽이 다르면(서랍이 한쪽인 책상 등) 반전할 수 있게 한다
@@ -136,6 +136,7 @@ export function hqGroup(f: { type: string; w: number; h: number; d: number; colo
 }
 
 // 가구 묶음들에 모델 입히기: 모델이 있는 종류만. 크기를 바꾼 가구는 배율로 맞춘다. 넣은 모델 메시 목록을 돌려준다
+const NO_SHADOW = new Set(['pendant', 'upper', 'rug'])
 // hq: 고급 모양이 있는 종류는 그것을 쓴다 (가구의 실제 크기대로 새로 만든 모양이라 배율을 걸지 않는다)
 export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: ModelMat, hq = false): THREE.Mesh[] {
   const out: THREE.Mesh[] = []
@@ -149,6 +150,9 @@ export function dressModels(groups: Map<string, THREE.Group>, plan: Plan, mat?: 
       if ((f as { flip?: boolean }).flip) hg.scale.x = -1
       hg.traverse((o) => { o.userData.ref = g.userData.ref; if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh) })
       hg.userData.modelRoot = true
+      // 바닥에 놓인 가구 밑에 부드러운 그늘 (천장등·상부장·러그는 빼고, 도면 내보내기에도 안 넣는다)
+      const sh = !mat && !NO_SHADOW.has(f.type) ? contactShadow(f.w, f.d) : null
+      if (sh) hg.add(sh)
       g.add(hg)
       continue
     }

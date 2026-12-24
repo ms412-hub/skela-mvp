@@ -115,3 +115,33 @@ export function hqMaterial(key: MatKey): THREE.MeshStandardMaterial {
   return m
 }
 export const hqKindOf = (key: MatKey) => key.slice(0, key.indexOf('|')) as MatKind
+
+// 가구 밑의 부드러운 그늘: 바닥에 닿은 자리가 살짝 어두워야 가구가 떠 보이지 않는다.
+// 가운데는 어둡고 가장자리로 갈수록 사라지는 그림 한 장을 가구 크기에 맞춰 바닥에 깐다 (모든 가구가 같은 그림을 같이 쓴다)
+let shadowTex: THREE.Texture | null | undefined
+const shadowGeo = new THREE.PlaneGeometry(1, 1)
+shadowGeo.rotateX(-Math.PI / 2)
+shadowGeo.userData.shared = true
+export function contactShadow(w: number, d: number): THREE.Mesh | null {
+  if (shadowTex === undefined) {
+    try {
+      const n = 128, cv = document.createElement('canvas'); cv.width = cv.height = n
+      const ctx = cv.getContext('2d')!, img = ctx.createImageData(n, n)
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const u = Math.abs((x + 0.5) / n * 2 - 1), v = Math.abs((y + 0.5) / n * 2 - 1)
+        const dist = (u ** 4 + v ** 4) ** 0.25, t = Math.min(1, Math.max(0, (1 - dist) / 0.42)) // 둥근 네모 모양으로 옅어진다
+        img.data[(y * n + x) * 4 + 3] = Math.round(255 * 0.5 * t * t * (3 - 2 * t))
+      }
+      ctx.putImageData(img, 0, 0)
+      shadowTex = new THREE.CanvasTexture(cv)
+    } catch { shadowTex = null }
+  }
+  if (!shadowTex) return null
+  const m = new THREE.Mesh(shadowGeo, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, toneMapped: false }))
+  m.scale.set(w + 22, 1, d + 22)
+  m.position.y = 0.7
+  m.renderOrder = 1
+  m.raycast = () => {} // 눌러도 잡히지 않게 (바닥·가구를 그대로 누를 수 있다)
+  m.userData.contactShadow = true
+  return m
+}
